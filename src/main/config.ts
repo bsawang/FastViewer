@@ -9,9 +9,10 @@ import {
   normalizeInput,
   type AppConfig,
   type ConfigPatch,
-  type InputBinding,
   type InputBindings,
+  type SwitchBinding,
   type WindowPlacement,
+  type ZoomBinding,
 } from '../shared/config'
 import { SPLIT_MAX, SPLIT_MIN } from '../shared/split'
 import { DEFAULT_THEME, isThemeName } from '../shared/theme'
@@ -21,16 +22,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function cleanBinding(value: unknown, fallback: InputBinding): InputBinding {
-  return value === 'wheel' || value === 'ctrl-wheel' || value === 'arrows' ? value : fallback
+function cleanZoom(value: unknown): ZoomBinding {
+  return value === 'wheel' ? 'wheel' : 'ctrl-wheel'
+}
+
+function cleanSwitch(value: unknown): SwitchBinding {
+  if (value === 'wheel' || value === 'ctrl-wheel' || value === 'arrows') return value
+  return 'wheel'
 }
 
 function cleanInput(value: unknown): InputBindings {
   if (!isRecord(value)) return { ...INPUT_DEFAULTS }
-  return normalizeInput({
-    zoom: cleanBinding(value.zoom, INPUT_DEFAULTS.zoom),
-    switch: cleanBinding(value.switch, INPUT_DEFAULTS.switch),
-  })
+  return normalizeInput({ zoom: cleanZoom(value.zoom), switch: cleanSwitch(value.switch) })
 }
 
 function copy(config: AppConfig): AppConfig {

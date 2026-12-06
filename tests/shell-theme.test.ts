@@ -8,11 +8,18 @@ const css = readFileSync(join(process.cwd(), 'src/shell/style.css'), 'utf8')
 describe('壳页操作方式', () => {
   const script = readFileSync(join(process.cwd(), 'src/shell/index.ts'), 'utf8')
 
-  it('预览区与全屏区各有缩放/切换两组按钮，每组三个输入', () => {
+  it('预览区与全屏区各用下拉框选择缩放与切换', () => {
     expect(html).toContain('data-scope="viewer"')
     expect(html).toContain('data-scope="fullscreen"')
-    expect([...html.matchAll(/data-zoom="(wheel|ctrl-wheel|arrows)"/g)]).toHaveLength(6)
-    expect([...html.matchAll(/data-switch="(wheel|ctrl-wheel|arrows)"/g)]).toHaveLength(6)
+    expect([...html.matchAll(/data-role="zoom"/g)]).toHaveLength(2)
+    expect([...html.matchAll(/data-role="switch"/g)]).toHaveLength(2)
+    const zooms = [...html.matchAll(/data-role="zoom">([\s\S]*?)<\/select>/g)].map((m) => m[1])
+    const swaps = [...html.matchAll(/data-role="switch">([\s\S]*?)<\/select>/g)].map((m) => m[1])
+    for (const zoom of zooms) {
+      expect(zoom).not.toContain('arrows')
+      expect([...zoom.matchAll(/<option/g)]).toHaveLength(2)
+    }
+    for (const swap of swaps) expect([...swap.matchAll(/<option/g)]).toHaveLength(3)
   })
 
   it('切换时只提交被改动的一项，交给主进程顺延另一项', () => {
@@ -23,8 +30,7 @@ describe('壳页操作方式', () => {
 })
 
 describe('壳页主题下拉', () => {
-  it('使用自绘 listbox，不再有原生 select', () => {
-    expect(html).not.toContain('<select')
+  it('使用自绘 listbox，主题区不用原生下拉', () => {
     expect(html).not.toContain('theme-select')
     expect(html).toContain('id="theme-trigger"')
     expect(html).toContain('class="fv-theme-trigger"')

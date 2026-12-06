@@ -12,11 +12,12 @@ export interface WindowPlacement {
   maximized: boolean
 }
 
-export type InputBinding = 'wheel' | 'ctrl-wheel' | 'arrows'
+export type ZoomBinding = 'wheel' | 'ctrl-wheel'
+export type SwitchBinding = 'wheel' | 'ctrl-wheel' | 'arrows'
 
 export interface InputBindings {
-  zoom: InputBinding
-  switch: InputBinding
+  zoom: ZoomBinding
+  switch: SwitchBinding
 }
 
 export interface AppConfig {
@@ -49,9 +50,6 @@ export const GRID_COLUMNS_MAX = 10
 
 export const INPUT_DEFAULTS: InputBindings = { zoom: 'ctrl-wheel', switch: 'wheel' }
 
-/** 三种输入按优先级排列，冲突时让出靠后的。 */
-export const INPUT_ORDER: InputBinding[] = ['ctrl-wheel', 'wheel', 'arrows']
-
 export const CONFIG_DEFAULTS: AppConfig = {
   version: 1,
   lastFolder: null,
@@ -65,10 +63,13 @@ export const CONFIG_DEFAULTS: AppConfig = {
   window: null,
 }
 
-/** 缩放与切换不能共用同一种输入：保留缩放，切换顺延到未占用的输入。 */
+const WHEEL_BINDINGS: ZoomBinding[] = ['ctrl-wheel', 'wheel']
+const SWITCH_BINDINGS: SwitchBinding[] = ['ctrl-wheel', 'wheel', 'arrows']
+
+/** 缩放只有两种滚轮方式，切换可再选上下键；滚轮不能同时被两者占用。 */
 export function normalizeInput(input: InputBindings): InputBindings {
   if (input.zoom !== input.switch) return input
-  const fallback = INPUT_ORDER.find((item) => item !== input.zoom) ?? 'arrows'
+  const fallback = SWITCH_BINDINGS.find((item) => item !== input.zoom) ?? 'arrows'
   return { zoom: input.zoom, switch: fallback }
 }
 
@@ -78,16 +79,14 @@ export function assignInput(current: InputBindings, change: Partial<InputBinding
     const zoom = change.zoom
     const swap =
       current.switch === zoom
-        ? (INPUT_ORDER.find((item) => item !== zoom) ?? 'arrows')
+        ? (SWITCH_BINDINGS.find((item) => item !== zoom) ?? 'arrows')
         : current.switch
     return { zoom, switch: swap }
   }
   if (change.switch !== undefined) {
     const swap = change.switch
-    const zoom =
-      current.zoom === swap
-        ? (INPUT_ORDER.find((item) => item !== swap) ?? 'arrows')
-        : current.zoom
+    const zoom: ZoomBinding =
+      current.zoom === swap ? (WHEEL_BINDINGS.find((item) => item !== swap) ?? 'wheel') : current.zoom
     return { zoom, switch: swap }
   }
   return current

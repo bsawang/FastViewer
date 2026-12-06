@@ -3,12 +3,7 @@ import {
   type AssociationInfo,
   type AssociationTypeInfo,
 } from '../shared/associations'
-import {
-  INPUT_DEFAULTS,
-  assignInput,
-  type InputBinding,
-  type InputBindings,
-} from '../shared/config'
+import { INPUT_DEFAULTS, assignInput, type InputBindings } from '../shared/config'
 import { DEFAULT_THEME, THEME_LABELS, isThemeName, type ThemeName } from '../shared/theme'
 
 const api = window.fvShell
@@ -360,12 +355,10 @@ function fillInputs(): void {
     const row = inputRows[scope]
     if (!row) continue
     const bindings = inputs[scope]
-    for (const button of row.querySelectorAll<HTMLButtonElement>('[data-zoom]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.zoom === bindings.zoom))
-    }
-    for (const button of row.querySelectorAll<HTMLButtonElement>('[data-switch]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.switch === bindings.switch))
-    }
+    const zoom = row.querySelector<HTMLSelectElement>('select[data-role="zoom"]')
+    const swap = row.querySelector<HTMLSelectElement>('select[data-role="switch"]')
+    if (zoom) zoom.value = bindings.zoom
+    if (swap) swap.value = bindings.switch
   }
 }
 
@@ -388,21 +381,16 @@ async function saveInputs(
   }
 }
 
-function bindingOf(value: string | undefined): InputBinding {
-  return value === 'wheel' || value === 'ctrl-wheel' || value === 'arrows' ? value : 'ctrl-wheel'
-}
-
 for (const scope of ['viewer', 'fullscreen'] as const) {
-  inputRows[scope]?.addEventListener('click', (event) => {
-    const target = event.target
-    if (!(target instanceof HTMLButtonElement)) return
-    if (target.dataset.zoom) {
-      void saveInputs(scope, { zoom: bindingOf(target.dataset.zoom) })
-      return
-    }
-    if (target.dataset.switch) {
-      void saveInputs(scope, { switch: bindingOf(target.dataset.switch) })
-    }
+  const row = inputRows[scope]
+  row?.querySelector<HTMLSelectElement>('select[data-role="zoom"]')?.addEventListener('change', (event) => {
+    const value = (event.target as HTMLSelectElement).value === 'wheel' ? 'wheel' : 'ctrl-wheel'
+    void saveInputs(scope, { zoom: value })
+  })
+  row?.querySelector<HTMLSelectElement>('select[data-role="switch"]')?.addEventListener('change', (event) => {
+    const raw = (event.target as HTMLSelectElement).value
+    const value = raw === 'wheel' || raw === 'ctrl-wheel' ? raw : 'arrows'
+    void saveInputs(scope, { switch: value })
   })
 }
 

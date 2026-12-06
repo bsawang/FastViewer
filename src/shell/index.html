@@ -97,41 +97,39 @@
           <p class="fv-assoc-note">滚轮只能用于缩放或切换之一；选择滚轮缩放时，切换会自动改为上下键。</p>
           <div class="fv-input-row" data-scope="viewer">
             <span class="fv-input-label">预览区</span>
-            <span class="fv-input-field"
+            <label class="fv-input-field"
               >缩放
-              <span class="fv-seg" role="group" aria-label="预览区缩放">
-                <button type="button" data-zoom="ctrl-wheel" aria-pressed="true">Ctrl + 滚轮</button>
-                <button type="button" data-zoom="wheel" aria-pressed="false">滚轮</button>
-                <button type="button" data-zoom="arrows" aria-pressed="false">上下键</button>
-              </span>
-            </span>
-            <span class="fv-input-field"
+              <select class="fv-input-select" data-role="zoom">
+                <option value="ctrl-wheel">Ctrl + 滚轮</option>
+                <option value="wheel">滚轮</option>
+              </select>
+            </label>
+            <label class="fv-input-field"
               >切换
-              <span class="fv-seg" role="group" aria-label="预览区切换">
-                <button type="button" data-switch="ctrl-wheel" aria-pressed="false">Ctrl + 滚轮</button>
-                <button type="button" data-switch="wheel" aria-pressed="true">滚轮</button>
-                <button type="button" data-switch="arrows" aria-pressed="false">上下键</button>
-              </span>
-            </span>
+              <select class="fv-input-select" data-role="switch">
+                <option value="ctrl-wheel">Ctrl + 滚轮</option>
+                <option value="wheel">滚轮</option>
+                <option value="arrows">上下键</option>
+              </select>
+            </label>
           </div>
           <div class="fv-input-row" data-scope="fullscreen">
             <span class="fv-input-label">全屏区</span>
-            <span class="fv-input-field"
+            <label class="fv-input-field"
               >缩放
-              <span class="fv-seg" role="group" aria-label="全屏区缩放">
-                <button type="button" data-zoom="ctrl-wheel" aria-pressed="true">Ctrl + 滚轮</button>
-                <button type="button" data-zoom="wheel" aria-pressed="false">滚轮</button>
-                <button type="button" data-zoom="arrows" aria-pressed="false">上下键</button>
-              </span>
-            </span>
-            <span class="fv-input-field"
+              <select class="fv-input-select" data-role="zoom">
+                <option value="ctrl-wheel">Ctrl + 滚轮</option>
+                <option value="wheel">滚轮</option>
+              </select>
+            </label>
+            <label class="fv-input-field"
               >切换
-              <span class="fv-seg" role="group" aria-label="全屏区切换">
-                <button type="button" data-switch="ctrl-wheel" aria-pressed="false">Ctrl + 滚轮</button>
-                <button type="button" data-switch="wheel" aria-pressed="true">滚轮</button>
-                <button type="button" data-switch="arrows" aria-pressed="false">上下键</button>
-              </span>
-            </span>
+              <select class="fv-input-select" data-role="switch">
+                <option value="ctrl-wheel">Ctrl + 滚轮</option>
+                <option value="wheel">滚轮</option>
+                <option value="arrows">上下键</option>
+              </select>
+            </label>
           </div>
         </section>
         <div class="fv-panel-actions">

@@ -509,35 +509,25 @@ body.maximized .ico-restore {
   font-size: var(--fs-12);
 }
 
-.fv-seg {
-  display: inline-flex;
-  overflow: hidden;
+.fv-input-select {
+  max-width: 110px;
   border: 1px solid var(--fv-line);
   border-radius: var(--r-sm);
-}
-
-.fv-seg button {
-  border: 0;
-  padding: 2px 8px;
-  background: transparent;
-  color: var(--fv-muted);
-  font: var(--fs-12) / 1.4 var(--font-ui);
-  cursor: default;
-  transition:
-    background-color var(--t-hover) linear,
-    color var(--t-hover) linear;
-}
-
-.fv-seg button + button {
-  border-left: 1px solid var(--fv-line);
-}
-
-.fv-seg button[aria-pressed='true'] {
-  background: var(--fv-fill);
+  padding: 2px 4px;
+  background: var(--fv-panel);
   color: var(--fv-text);
+  font: var(--fs-12) / 1.4 var(--font-ui);
+  color-scheme: dark;
+  cursor: default;
 }
 
-.fv-seg button:not([aria-pressed='true']):hover {
+.fv-input-select:focus-visible {
+  outline: 1px solid var(--fv-accent);
+  outline-offset: 1px;
+}
+
+.fv-input-select option {
+  background: var(--fv-panel);
   color: var(--fv-text);
 }
 

@@ -35,14 +35,13 @@ describe('resolveKeyAction', () => {
     expect(resolveKeyAction('I', viewer)).toBe('toggle-detail')
   })
 
-  it('↑ / ↓ 可用于切换或缩放图片，视频仍调音量', () => {
-    expect(resolveKeyAction('ArrowUp', { ...viewer, arrowAction: 'switch' })).toBe('prev')
-    expect(resolveKeyAction('ArrowDown', { ...viewer, arrowAction: 'switch' })).toBe('next')
-    expect(resolveKeyAction('ArrowUp', { ...viewer, arrowAction: 'zoom' })).toBe('zoom-in')
-    expect(resolveKeyAction('ArrowDown', { ...viewer, arrowAction: 'zoom' })).toBe('zoom-out')
+  it('↑ / ↓ 在切换模式下列表切换，视频仍调音量', () => {
+    expect(resolveKeyAction('ArrowUp', { ...viewer, arrowSwitch: true })).toBe('prev')
+    expect(resolveKeyAction('ArrowDown', { ...viewer, arrowSwitch: true })).toBe('next')
     expect(resolveKeyAction('ArrowUp', viewer)).toBe('none')
-    expect(resolveKeyAction('ArrowUp', { ...video, arrowAction: 'switch' })).toBe('volume-up')
-    expect(resolveKeyAction('ArrowDown', { ...video, arrowAction: 'zoom' })).toBe('volume-down')
+    expect(resolveKeyAction('ArrowDown', viewer)).toBe('none')
+    expect(resolveKeyAction('ArrowUp', { ...video, arrowSwitch: true })).toBe('volume-up')
+    expect(resolveKeyAction('ArrowDown', { ...video, arrowSwitch: true })).toBe('volume-down')
   })
 
   it('+ / - / 0 / 1 缩放映射', () => {
