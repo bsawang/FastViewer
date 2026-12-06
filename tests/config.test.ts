@@ -140,19 +140,27 @@ describe('ConfigStore', () => {
     expect(JSON.parse(readFileSync(file, 'utf8')).splitRatio).toBe(0.8)
   })
 
-  it('滚轮不能同时负责缩放与切换，默认滚轮切换、Ctrl+滚轮缩放', () => {
+  it('缩放与切换各自可选三种输入，冲突时让另一项顺延', () => {
     const file = tempFile()
     const store = new ConfigStore(file)
     expect(store.get().viewerInput).toEqual({ zoom: 'ctrl-wheel', switch: 'wheel' })
     expect(store.get().fullscreenInput).toEqual({ zoom: 'ctrl-wheel', switch: 'wheel' })
 
+    // 缩放改用滚轮：切换原本占用滚轮，顺延到优先列表中另一项
     store.patch({ viewerInput: { zoom: 'wheel' } })
-    expect(store.get().viewerInput).toEqual({ zoom: 'wheel', switch: 'arrows' })
+    expect(store.get().viewerInput).toEqual({ zoom: 'wheel', switch: 'ctrl-wheel' })
 
-    store.patch({ viewerInput: { switch: 'wheel', zoom: 'ctrl-wheel' } })
+    // 切换再改回滚轮：缩放顺延
+    store.patch({ viewerInput: { switch: 'wheel' } })
     expect(store.get().viewerInput).toEqual({ zoom: 'ctrl-wheel', switch: 'wheel' })
 
+    // 上下键可用于缩放，也可用于切换
+    store.patch({ viewerInput: { zoom: 'arrows' } })
+    expect(store.get().viewerInput).toEqual({ zoom: 'arrows', switch: 'wheel' })
+    store.patch({ viewerInput: { switch: 'arrows' } })
+    expect(store.get().viewerInput).toEqual({ zoom: 'ctrl-wheel', switch: 'arrows' })
+
     const saved = JSON.parse(readFileSync(file, 'utf8'))
-    expect(saved.viewerInput).toEqual({ zoom: 'ctrl-wheel', switch: 'wheel' })
+    expect(saved.viewerInput).toEqual({ zoom: 'ctrl-wheel', switch: 'arrows' })
   })
 })

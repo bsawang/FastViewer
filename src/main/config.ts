@@ -5,9 +5,11 @@ import {
   GRID_COLUMNS_MAX,
   GRID_COLUMNS_MIN,
   INPUT_DEFAULTS,
+  assignInput,
   normalizeInput,
   type AppConfig,
   type ConfigPatch,
+  type InputBinding,
   type InputBindings,
   type WindowPlacement,
 } from '../shared/config'
@@ -19,11 +21,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function cleanBinding(value: unknown, fallback: InputBinding): InputBinding {
+  return value === 'wheel' || value === 'ctrl-wheel' || value === 'arrows' ? value : fallback
+}
+
 function cleanInput(value: unknown): InputBindings {
   if (!isRecord(value)) return { ...INPUT_DEFAULTS }
-  const zoom = value.zoom === 'wheel' ? 'wheel' : 'ctrl-wheel'
-  const swap = value.switch === 'arrows' ? 'arrows' : 'wheel'
-  return normalizeInput({ zoom, switch: swap })
+  return normalizeInput({
+    zoom: cleanBinding(value.zoom, INPUT_DEFAULTS.zoom),
+    switch: cleanBinding(value.switch, INPUT_DEFAULTS.switch),
+  })
 }
 
 function copy(config: AppConfig): AppConfig {
@@ -118,11 +125,11 @@ export class ConfigStore {
       viewerInput:
         patch.viewerInput === undefined
           ? current.viewerInput
-          : normalizeInput({ ...current.viewerInput, ...patch.viewerInput }),
+          : assignInput(current.viewerInput, patch.viewerInput),
       fullscreenInput:
         patch.fullscreenInput === undefined
           ? current.fullscreenInput
-          : normalizeInput({ ...current.fullscreenInput, ...patch.fullscreenInput }),
+          : assignInput(current.fullscreenInput, patch.fullscreenInput),
       window: patch.window === undefined ? current.window : patch.window,
     }
     const next = sanitizeConfig(merged)

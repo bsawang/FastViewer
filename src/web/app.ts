@@ -368,7 +368,11 @@ function bindSplit(): void {
       viewerOpen: viewer.isOpen(),
       video: viewer.isVideoActive(),
       shift: event.shiftKey,
-      arrowSwitch: (fullscreen.isOpen() ? fullscreenInput : viewerInput).switch === 'arrows',
+      arrowAction: (() => {
+        const bind = fullscreen.isOpen() ? fullscreenInput : viewerInput
+        if (bind.switch === 'arrows') return 'switch'
+        return bind.zoom === 'arrows' ? 'zoom' : undefined
+      })(),
     })
     if (action === 'none') return
     event.preventDefault()

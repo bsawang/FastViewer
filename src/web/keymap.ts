@@ -4,8 +4,8 @@ export interface KeyContext {
   viewerOpen: boolean
   video: boolean
   shift: boolean
-  /** 图片模式下上下键是否用于切换上一张 / 下一张。 */
-  arrowSwitch?: boolean
+  /** 图片模式下上下键的用途：切换条目或缩放。 */
+  arrowAction?: 'switch' | 'zoom'
 }
 export type KeyAction =
   | 'none'
@@ -44,10 +44,12 @@ export function resolveKeyAction(key: string, context: KeyContext): KeyAction {
       return context.video && context.shift ? 'seek-forward' : 'next'
     case 'ArrowUp':
       if (context.video) return 'volume-up'
-      return context.arrowSwitch ? 'prev' : 'none'
+      if (context.arrowAction === 'switch') return 'prev'
+      return context.arrowAction === 'zoom' ? 'zoom-in' : 'none'
     case 'ArrowDown':
       if (context.video) return 'volume-down'
-      return context.arrowSwitch ? 'next' : 'none'
+      if (context.arrowAction === 'switch') return 'next'
+      return context.arrowAction === 'zoom' ? 'zoom-out' : 'none'
     case 'm':
     case 'M':
       return context.video ? 'toggle-mute' : 'none'

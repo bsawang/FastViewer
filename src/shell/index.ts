@@ -5,7 +5,8 @@ import {
 } from '../shared/associations'
 import {
   INPUT_DEFAULTS,
-  normalizeInput,
+  assignInput,
+  type InputBinding,
   type InputBindings,
 } from '../shared/config'
 import { DEFAULT_THEME, THEME_LABELS, isThemeName, type ThemeName } from '../shared/theme'
@@ -372,13 +373,14 @@ async function saveInputs(
   scope: InputScope,
   change: Partial<InputBindings>,
 ): Promise<void> {
-  inputs[scope] = normalizeInput({ ...inputs[scope], ...change })
+  inputs[scope] = assignInput(inputs[scope], change)
   fillInputs()
   try {
+    // 只提交被改动的一项，让主进程据此决定另一项如何顺延。
     const config =
       scope === 'viewer'
-        ? await api.patchConfig({ viewerInput: inputs.viewer })
-        : await api.patchConfig({ fullscreenInput: inputs.fullscreen })
+        ? await api.patchConfig({ viewerInput: change })
+        : await api.patchConfig({ fullscreenInput: change })
     inputs = { viewer: { ...config.viewerInput }, fullscreen: { ...config.fullscreenInput } }
     fillInputs()
   } catch (error) {
@@ -386,18 +388,20 @@ async function saveInputs(
   }
 }
 
+function bindingOf(value: string | undefined): InputBinding {
+  return value === 'wheel' || value === 'ctrl-wheel' || value === 'arrows' ? value : 'ctrl-wheel'
+}
+
 for (const scope of ['viewer', 'fullscreen'] as const) {
   inputRows[scope]?.addEventListener('click', (event) => {
     const target = event.target
     if (!(target instanceof HTMLButtonElement)) return
     if (target.dataset.zoom) {
-      const zoom = target.dataset.zoom === 'wheel' ? 'wheel' : 'ctrl-wheel'
-      void saveInputs(scope, { zoom })
+      void saveInputs(scope, { zoom: bindingOf(target.dataset.zoom) })
       return
     }
     if (target.dataset.switch) {
-      const swap = target.dataset.switch === 'arrows' ? 'arrows' : 'wheel'
-      void saveInputs(scope, { switch: swap })
+      void saveInputs(scope, { switch: bindingOf(target.dataset.switch) })
     }
   })
 }

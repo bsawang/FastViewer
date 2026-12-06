@@ -442,8 +442,8 @@ export class Viewer {
       (event) => {
         if (!this.isOpen()) return
         const bind = this.options.input()
-        const zoomByWheel = bind.zoom === 'wheel' ? !event.ctrlKey : event.ctrlKey
-        if (zoomByWheel) {
+        const role = event.ctrlKey ? 'ctrl-wheel' : 'wheel'
+        if (bind.zoom === role) {
           event.preventDefault()
           if (!this.imageActive) return
           const rect = stage.getBoundingClientRect()
@@ -460,11 +460,13 @@ export class Viewer {
           this.applyZoom(this.zoom.zoomAt(event.clientX - rect.left, event.clientY - rect.top, factor))
           return
         }
+        if (bind.switch === role) {
+          event.preventDefault()
+          const direction = this.wheelNav.feed(event.deltaY, performance.now())
+          if (direction !== 0) this.step(direction)
+          return
+        }
         if (event.ctrlKey) event.preventDefault()
-        if (bind.switch !== 'wheel') return
-        event.preventDefault()
-        const direction = this.wheelNav.feed(event.deltaY, performance.now())
-        if (direction !== 0) this.step(direction)
       },
       { passive: false },
     )
