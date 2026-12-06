@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
-import type { WindowPlacement } from '../shared/config'
+import type { CloseAction, WindowPlacement } from '../shared/config'
 import { INITIAL_WINDOW_STATE, initialBounds, reduceWindowState, type WindowState } from '../shared/window-state'
 import { placeWindow } from '../shared/window-placement'
 import { logger } from './logger'
@@ -38,6 +38,8 @@ export interface MainWindowOptions {
   placement?: WindowPlacement | null
   onStateChange?: (state: WindowState) => void
   onPlacementChange?: (placement: WindowPlacement) => void
+  /** 点击关闭按钮时的动作；退出流程中应返回 quit。 */
+  closeAction?: () => CloseAction
 }
 
 export function createMainWindow(options: MainWindowOptions): BrowserWindow {
@@ -110,7 +112,12 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
   win.on('resize', schedulePlacement)
   win.on('maximize', schedulePlacement)
   win.on('unmaximize', schedulePlacement)
-  win.on('close', () => flushPlacement.get(win)?.())
+  win.on('close', (event) => {
+    flushPlacement.get(win)?.()
+    if (options.closeAction?.() !== 'minimize') return
+    event.preventDefault()
+    win.minimize()
+  })
 
   win.once('ready-to-show', () => {
     if (placed?.maximized) win.maximize()

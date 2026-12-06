@@ -19,6 +19,7 @@ describe('reset patches', () => {
       detailOpen: true,
       splitRatio: 0.45,
       thumbFit: 'cover',
+      closeAction: 'quit',
       theme: 'midnight',
       viewerInput: { zoom: 'ctrl-wheel', switch: 'wheel' },
       fullscreenInput: { zoom: 'ctrl-wheel', switch: 'wheel' },

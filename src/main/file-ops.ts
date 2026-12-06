@@ -1,7 +1,15 @@
 import { constants } from 'node:fs'
 import { copyFile, mkdir, rename, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
+import {
+  clearClipboardFiles,
+  readClipboardFiles,
+  writeClipboardFiles,
+  type ClipboardMode,
+} from './clipboard'
 import { checkAbsolutePath } from './path-guard'
+
+export type { ClipboardMode } from './clipboard'
 
 const INVALID_NAME = /[<>:"/\\|?*\u0000-\u001f]/
 
@@ -74,15 +82,6 @@ export async function createFolder(dirInput: string, rawName: string): Promise<s
   return destination
 }
 
-export type ClipboardMode = 'copy' | 'cut'
-
-interface ClipboardEntry {
-  paths: string[]
-  mode: ClipboardMode
-}
-
-let clipboard: ClipboardEntry | null = null
-
 export async function copyEntries(inputs: string[], mode: ClipboardMode): Promise<number> {
   if (inputs.length === 0) throw new FileOpError('没有可操作的文件')
   const paths: string[] = []
@@ -92,7 +91,11 @@ export async function copyEntries(inputs: string[], mode: ClipboardMode): Promis
     if (!info.isFile()) throw new FileOpError('只能复制文件')
     paths.push(source)
   }
-  clipboard = { paths, mode }
+  try {
+    await writeClipboardFiles(paths, mode)
+  } catch {
+    throw new FileOpError('写入系统剪贴板失败')
+  }
   return paths.length
 }
 
@@ -105,9 +108,9 @@ async function uniqueDestination(dir: string, name: string): Promise<string> {
 }
 
 export async function pasteEntry(dirInput: string): Promise<string[]> {
-  if (!clipboard) throw new FileOpError('剪贴板为空，请先复制文件')
+  const { paths, mode } = await readClipboardFiles()
+  if (paths.length === 0) throw new FileOpError('剪贴板为空，请先复制文件')
   const dir = check(dirInput)
-  const { paths, mode } = clipboard
   const pasted: string[] = []
   for (const source of paths) {
     if (mode === 'cut' && dirname(source) === dir) continue
@@ -119,11 +122,7 @@ export async function pasteEntry(dirInput: string): Promise<string[]> {
     }
     pasted.push(destination)
   }
-  if (mode === 'cut') clipboard = null
+  if (mode === 'cut') await clearClipboardFiles()
   if (pasted.length === 0) throw new FileOpError('文件已在该文件夹中')
   return pasted
-}
-
-export function clearClipboard(): void {
-  clipboard = null
 }

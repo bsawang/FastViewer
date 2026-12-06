@@ -152,6 +152,12 @@ describe('ConfigStore', () => {
     expect(JSON.parse(readFileSync(file, 'utf8')).thumbFit).toBe('contain')
   })
 
+  it('closeAction 只接受 quit / minimize，默认退出', () => {
+    expect(CONFIG_DEFAULTS.closeAction).toBe('quit')
+    expect(sanitizeConfig({ version: 1, closeAction: 'minimize' }).closeAction).toBe('minimize')
+    expect(sanitizeConfig({ version: 1, closeAction: 'hide' }).closeAction).toBe('quit')
+  })
+
   it('缩放两种滚轮方式，切换可加选上下键；滚轮冲突时改动项优先', () => {
     const file = tempFile()
     const store = new ConfigStore(file)

@@ -394,13 +394,26 @@ for (const scope of ['viewer', 'fullscreen'] as const) {
   })
 }
 
+const closeActionSelect = document.querySelector<HTMLSelectElement>('#close-action')
+
 void api
   .getConfig()
   .then((config) => {
     inputs = { viewer: { ...config.viewerInput }, fullscreen: { ...config.fullscreenInput } }
     fillInputs()
+    if (closeActionSelect) closeActionSelect.value = config.closeAction
   })
   .catch(() => {})
+
+closeActionSelect?.addEventListener('change', () => {
+  const value = closeActionSelect.value === 'minimize' ? 'minimize' : 'quit'
+  void api
+    .patchConfig({ closeAction: value })
+    .then((config) => {
+      closeActionSelect.value = config.closeAction
+    })
+    .catch((error) => showToast(`保存关闭动作失败：${errorText(error)}`))
+})
 
 assocApply?.addEventListener('click', () => {
   void applyAssociations()
@@ -412,6 +425,14 @@ async function openSettings(): Promise<void> {
   settings.hidden = false
   if (toast) toast.hidden = true
   void loadAssociations()
+  void api
+    .getConfig()
+    .then((config) => {
+      inputs = { viewer: { ...config.viewerInput }, fullscreen: { ...config.fullscreenInput } }
+      fillInputs()
+      if (closeActionSelect) closeActionSelect.value = config.closeAction
+    })
+    .catch(() => {})
   try {
     const info = await api.about()
     if (aboutApp) aboutApp.textContent = info.app
@@ -448,7 +469,11 @@ document.querySelector('#btn-reset-layout')?.addEventListener('click', () => {
   void api.resetLayout().then(() => showToast('已恢复默认布局'))
 })
 document.querySelector('#btn-reset-prefs')?.addEventListener('click', () => {
-  void api.resetPrefs().then(() => showToast('已清理全部偏好'))
+  void api.resetPrefs().then(async () => {
+    const config = await api.getConfig().catch(() => null)
+    if (config && closeActionSelect) closeActionSelect.value = config.closeAction
+    showToast('已清理全部偏好')
+  })
 })
 document.querySelector('#btn-default-apps')?.addEventListener('click', () => {
   void api.openDefaultApps().catch((error) => {

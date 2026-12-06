@@ -18,11 +18,16 @@
             <nav id="crumb-list" class="fv-crumb-list" aria-label="路径"></nav>
           </header>
           <div id="toolbar" class="fv-toolbar" hidden>
-            <div class="fv-toolbar-group" role="group" aria-label="排序">
-              <button id="sort-name" class="fv-toolbar-button fv-sort-button" type="button" title="按名称排序">名称</button>
-              <button id="sort-mtime" class="fv-toolbar-button fv-sort-button" type="button" title="按修改时间排序">时间</button>
-              <button id="sort-size" class="fv-toolbar-button fv-sort-button" type="button" title="按文件大小排序">大小</button>
-              <button id="sort-order" class="fv-toolbar-button" type="button" title="切换正序 / 倒序">↑</button>
+            <div class="fv-toolbar-group fv-toolbar-group--pop" role="group" aria-label="排序">
+              <button id="sort-button" class="fv-toolbar-button fv-sort-button" type="button" aria-haspopup="true" aria-expanded="false" title="排序方式">名称 ↑</button>
+              <div id="sort-menu" class="fv-pop-menu" hidden>
+                            <button type="button" class="fv-menu-item" data-key="name" data-order="asc">名称 ↑</button>
+                            <button type="button" class="fv-menu-item" data-key="name" data-order="desc">名称 ↓</button>
+                <button type="button" class="fv-menu-item" data-key="mtime" data-order="asc">时间 ↑</button>
+                <button type="button" class="fv-menu-item" data-key="mtime" data-order="desc">时间 ↓</button>
+                <button type="button" class="fv-menu-item" data-key="size" data-order="asc">大小 ↑</button>
+                <button type="button" class="fv-menu-item" data-key="size" data-order="desc">大小 ↓</button>
+              </div>
             </div>
             <div class="fv-toolbar-group" role="group" aria-label="每行列数">
               <button id="columns-smaller" class="fv-toolbar-button" type="button" title="减少列数（图块变大）" aria-label="减少列数">−</button>
@@ -35,7 +40,7 @@
             </div>
             <div class="fv-toolbar-group fv-toolbar-group--pop" role="group" aria-label="比例筛选">
               <button id="ratio-button" class="fv-toolbar-button fv-sort-button" type="button" aria-haspopup="true" aria-expanded="false" title="按画面比例筛选">比例</button>
-              <div id="ratio-menu" class="fv-ratio-menu" hidden>
+              <div id="ratio-menu" class="fv-pop-menu" hidden>
                 <label class="fv-ratio-option"><input type="checkbox" value="1:1" />1:1 方形</label>
                 <label class="fv-ratio-option"><input type="checkbox" value="4:3" />4:3 横向</label>
                 <label class="fv-ratio-option"><input type="checkbox" value="3:2" />3:2 横向</label>

@@ -3,9 +3,9 @@ import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { setClipboardAdapter, type FileClipboard } from '../src/main/clipboard'
 import {
   FileOpError,
-  clearClipboard,
   copyEntries,
   createFolder,
   duplicateName,
@@ -15,10 +15,21 @@ import {
 } from '../src/main/file-ops'
 
 let root: string
+let clipboard: FileClipboard | null = null
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'fv-ops-'))
-  clearClipboard()
+  clipboard = null
+  setClipboardAdapter({
+    write: async (paths, mode) => {
+      clipboard = { paths: [...paths], mode }
+    },
+    read: async () =>
+      clipboard ? { paths: [...clipboard.paths], mode: clipboard.mode } : { paths: [], mode: 'copy' },
+    clear: async () => {
+      clipboard = null
+    },
+  })
 })
 
 describe('validateEntryName', () => {

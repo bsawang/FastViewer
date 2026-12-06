@@ -16,6 +16,8 @@ export type ZoomBinding = 'wheel' | 'ctrl-wheel'
 export type SwitchBinding = 'wheel' | 'ctrl-wheel' | 'arrows'
 /** 缩略图填充方式：填充铺满容器，自适应保持比例完整显示。 */
 export type ThumbFit = 'cover' | 'contain'
+/** 点击窗口关闭按钮的动作：退出程序或最小化。 */
+export type CloseAction = 'quit' | 'minimize'
 
 export interface InputBindings {
   zoom: ZoomBinding
@@ -30,6 +32,7 @@ export interface AppConfig {
   detailOpen: boolean
   splitRatio: number
   thumbFit: ThumbFit
+  closeAction: CloseAction
   theme: ThemeName
   viewerInput: InputBindings
   fullscreenInput: InputBindings
@@ -43,6 +46,7 @@ export interface ConfigPatch {
   detailOpen?: boolean
   splitRatio?: number
   thumbFit?: ThumbFit
+  closeAction?: CloseAction
   theme?: ThemeName
   viewerInput?: Partial<InputBindings>
   fullscreenInput?: Partial<InputBindings>
@@ -62,6 +66,7 @@ export const CONFIG_DEFAULTS: AppConfig = {
   detailOpen: true,
   splitRatio: SPLIT_DEFAULT,
   thumbFit: 'cover',
+  closeAction: 'quit',
   theme: DEFAULT_THEME,
   viewerInput: { ...INPUT_DEFAULTS },
   fullscreenInput: { ...INPUT_DEFAULTS },
@@ -73,6 +78,10 @@ const SWITCH_BINDINGS: SwitchBinding[] = ['ctrl-wheel', 'wheel', 'arrows']
 
 export function isThumbFit(value: unknown): value is ThumbFit {
   return value === 'cover' || value === 'contain'
+}
+
+export function isCloseAction(value: unknown): value is CloseAction {
+  return value === 'quit' || value === 'minimize'
 }
 
 /** 缩放只有两种滚轮方式，切换可再选上下键；滚轮不能同时被两者占用。 */

@@ -36,6 +36,8 @@ if (debugPort) app.commandLine.appendSwitch('remote-debugging-port', debugPort)
 let server: LocalServer | null = null
 let pendingOpenPath: string | null = null
 let startupPath: string | null = null
+/** 正在退出时不拦截关闭，避免最小化设置让程序无法退出。 */
+let quitting = false
 
 const pathProbe: PathProbe = {
   kind(path) {
@@ -350,6 +352,7 @@ if (!gotLock) {
       allowedOrigin: `http://127.0.0.1:${server.port}`,
       placement: config.get().window,
       onPlacementChange: persistPlacement,
+      closeAction: () => (quitting ? 'quit' : config.get().closeAction),
     })
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -358,6 +361,7 @@ if (!gotLock) {
           allowedOrigin: `http://127.0.0.1:${server?.port ?? 0}`,
           placement: config.get().window,
           onPlacementChange: persistPlacement,
+          closeAction: () => (quitting ? 'quit' : config.get().closeAction),
         })
       }
     })
@@ -368,6 +372,7 @@ if (!gotLock) {
   })
 
   app.on('before-quit', () => {
+    quitting = true
     flushWindowPlacement()
     void server?.close()
   })

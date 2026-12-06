@@ -43,12 +43,9 @@ const columnsSmaller = document.getElementById('columns-smaller') as HTMLButtonE
 const columnsLarger = document.getElementById('columns-larger') as HTMLButtonElement
 const columnsValue = document.getElementById('grid-columns-value') as HTMLElement
 const backTop = document.getElementById('back-top') as HTMLButtonElement
-const sortButtons: Record<SortKey, HTMLButtonElement> = {
-  name: document.getElementById('sort-name') as HTMLButtonElement,
-  mtime: document.getElementById('sort-mtime') as HTMLButtonElement,
-  size: document.getElementById('sort-size') as HTMLButtonElement,
-}
-const sortOrderButton = document.getElementById('sort-order') as HTMLButtonElement
+const sortButton = document.getElementById('sort-button') as HTMLButtonElement
+const sortMenu = document.getElementById('sort-menu') as HTMLElement
+const sortOptions = Array.from(sortMenu.querySelectorAll<HTMLButtonElement>('button[data-key]'))
 const thumbModeButton = document.getElementById('thumb-mode') as HTMLButtonElement
 const ratioButton = document.getElementById('ratio-button') as HTMLButtonElement
 const ratioMenu = document.getElementById('ratio-menu') as HTMLElement
@@ -440,12 +437,22 @@ function applyColumns(value: number, persist = true): void {
   if (persist) persistColumns(next)
 }
 
+const SORT_LABELS: Record<SortKey, string> = { name: '名称', mtime: '时间', size: '大小' }
+
 function updateSortUi(): void {
-  for (const key of ['name', 'mtime', 'size'] as SortKey[]) {
-    sortButtons[key].classList.toggle('is-active', sort.key === key)
+  sortButton.textContent = `${SORT_LABELS[sort.key]} ${sort.order === 'asc' ? '↑' : '↓'}`
+  sortButton.title = `当前按${SORT_LABELS[sort.key]}${sort.order === 'asc' ? '正序' : '倒序'}，点击切换`
+  sortButton.setAttribute('aria-expanded', String(!sortMenu.hidden))
+  for (const option of sortOptions) {
+    const active = option.dataset.key === sort.key && option.dataset.order === sort.order
+    option.classList.toggle('is-active', active)
   }
-  sortOrderButton.textContent = sort.order === 'asc' ? '↑' : '↓'
-  sortOrderButton.title = sort.order === 'asc' ? '当前正序，点击切换倒序' : '当前倒序，点击切换正序'
+}
+
+function closeSortMenu(): void {
+  if (sortMenu.hidden) return
+  sortMenu.hidden = true
+  updateSortUi()
 }
 
 function applySort(next: { key?: SortKey; order?: SortOrder }): void {
@@ -496,12 +503,19 @@ function bindToolbar(): void {
   updateToolbar(grid.getColumns())
   updateSortUi()
   updateRatioUi()
-  for (const key of ['name', 'mtime', 'size'] as SortKey[]) {
-    sortButtons[key].addEventListener('click', () => applySort({ key }))
-  }
-  sortOrderButton.addEventListener('click', () => {
-    applySort({ order: sort.order === 'asc' ? 'desc' : 'asc' })
+  sortButton.addEventListener('click', (event) => {
+    event.stopPropagation()
+    sortMenu.hidden = !sortMenu.hidden
+    updateSortUi()
   })
+  sortMenu.addEventListener('click', (event) => event.stopPropagation())
+  for (const option of sortOptions) {
+    option.addEventListener('click', () => {
+      const key = option.dataset.key as SortKey
+      sortMenu.hidden = true
+      applySort({ key, order: option.dataset.order === 'desc' ? 'desc' : 'asc' })
+    })
+  }
   columnsSmaller.addEventListener('click', () => {
     applyColumns(grid.getColumns() - 1)
   })
@@ -1134,6 +1148,7 @@ async function boot(): Promise<void> {
   document.addEventListener('click', () => {
     hideMenu()
     closeRatioMenu()
+    closeSortMenu()
   })
   bindToolbar()
   bindBackTop()

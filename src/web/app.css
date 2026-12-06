@@ -469,7 +469,7 @@ body {
   position: relative;
 }
 
-.fv-ratio-menu {
+.fv-pop-menu {
   position: absolute;
   top: 34px;
   left: 0;
@@ -485,8 +485,31 @@ body {
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
 }
 
-.fv-ratio-menu[hidden] {
+.fv-pop-menu[hidden] {
   display: none;
+}
+
+.fv-menu-item {
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--fv-text);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t-hover) ease;
+}
+
+.fv-menu-item:hover {
+  background: var(--fv-overlay);
+}
+
+.fv-menu-item.is-active {
+  background: rgba(76, 139, 245, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(76, 139, 245, 0.45);
 }
 
 .fv-ratio-option {
