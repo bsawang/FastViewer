@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { AboutInfo, BootInfo, ShellApi, WindowAction } from '../shared/api'
+import type { AppConfig, ConfigPatch } from '../shared/config'
 import type { ThemeName } from '../shared/theme'
 import type { WindowState } from '../shared/window-state'
 
@@ -27,6 +28,9 @@ const fvShell: ShellApi = {
   onTheme: (cb: (theme: ThemeName) => void): void => {
     ipcRenderer.on('shell:theme', (_event, theme: ThemeName) => cb(theme))
   },
+  getConfig: (): Promise<AppConfig> => ipcRenderer.invoke('shell:get-config'),
+  patchConfig: (patch: ConfigPatch): Promise<AppConfig> =>
+    ipcRenderer.invoke('shell:patch-config', patch),
 }
 
 contextBridge.exposeInMainWorld('fvShell', fvShell)

@@ -7,6 +7,7 @@ import { extensionLabel, formatPixels } from './media-info'
 import { formatBytes } from './viewer'
 import { WheelNavigator } from './wheel-nav'
 import { Zoom, type ZoomState } from './zoom'
+import type { InputBindings } from '../shared/config'
 
 interface FullscreenElements {
   modal: HTMLElement
@@ -37,6 +38,7 @@ interface FullscreenElements {
 interface FullscreenOptions {
   onIndexChange(item: MediaItem): void
   onClose(): void
+  input(): InputBindings
 }
 
 export interface FullscreenState {
@@ -280,7 +282,9 @@ export class FullscreenLayer {
       'wheel',
       (event) => {
         if (!this.isOpen()) return
-        if (event.ctrlKey) {
+        const bind = this.options.input()
+        const zoomByWheel = bind.zoom === 'wheel' ? !event.ctrlKey : event.ctrlKey
+        if (zoomByWheel) {
           event.preventDefault()
           const rect = stage.getBoundingClientRect()
           const factor = Math.pow(1.1, -event.deltaY / 100)
@@ -296,6 +300,8 @@ export class FullscreenLayer {
           this.applyZoom(this.zoom.zoomAt(event.clientX - rect.left, event.clientY - rect.top, factor))
           return
         }
+        if (event.ctrlKey) event.preventDefault()
+        if (bind.switch !== 'wheel') return
         event.preventDefault()
         const direction = this.wheelNav.feed(event.deltaY, performance.now())
         if (direction !== 0) this.move(direction)

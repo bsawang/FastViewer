@@ -128,8 +128,7 @@ describe('ConfigStore', () => {
     expect(readdirSync(join(file, '..')).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 
-  it('splitRatio 补丁落盘并被钳制', () => {
-    const file = tempFile()
+  it('splitRatio 补丁落盘并被钳制', () => {    const file = tempFile()
     const store = new ConfigStore(file)
     store.patch({ splitRatio: 0.717 })
 
@@ -139,5 +138,21 @@ describe('ConfigStore', () => {
     store.patch({ splitRatio: 2 })
     expect(store.get().splitRatio).toBe(0.8)
     expect(JSON.parse(readFileSync(file, 'utf8')).splitRatio).toBe(0.8)
+  })
+
+  it('滚轮不能同时负责缩放与切换，默认滚轮切换、Ctrl+滚轮缩放', () => {
+    const file = tempFile()
+    const store = new ConfigStore(file)
+    expect(store.get().viewerInput).toEqual({ zoom: 'ctrl-wheel', switch: 'wheel' })
+    expect(store.get().fullscreenInput).toEqual({ zoom: 'ctrl-wheel', switch: 'wheel' })
+
+    store.patch({ viewerInput: { zoom: 'wheel' } })
+    expect(store.get().viewerInput).toEqual({ zoom: 'wheel', switch: 'arrows' })
+
+    store.patch({ viewerInput: { switch: 'wheel', zoom: 'ctrl-wheel' } })
+    expect(store.get().viewerInput).toEqual({ zoom: 'ctrl-wheel', switch: 'wheel' })
+
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    expect(saved.viewerInput).toEqual({ zoom: 'ctrl-wheel', switch: 'wheel' })
   })
 })

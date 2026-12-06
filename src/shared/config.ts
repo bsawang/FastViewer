@@ -12,6 +12,14 @@ export interface WindowPlacement {
   maximized: boolean
 }
 
+export type ZoomBinding = 'wheel' | 'ctrl-wheel'
+export type SwitchBinding = 'wheel' | 'arrows'
+
+export interface InputBindings {
+  zoom: ZoomBinding
+  switch: SwitchBinding
+}
+
 export interface AppConfig {
   version: 1
   lastFolder: string | null
@@ -20,6 +28,8 @@ export interface AppConfig {
   detailOpen: boolean
   splitRatio: number
   theme: ThemeName
+  viewerInput: InputBindings
+  fullscreenInput: InputBindings
   window: WindowPlacement | null
 }
 
@@ -30,11 +40,15 @@ export interface ConfigPatch {
   detailOpen?: boolean
   splitRatio?: number
   theme?: ThemeName
+  viewerInput?: Partial<InputBindings>
+  fullscreenInput?: Partial<InputBindings>
   window?: WindowPlacement | null
 }
 
 export const GRID_COLUMNS_MIN = 2
 export const GRID_COLUMNS_MAX = 10
+
+export const INPUT_DEFAULTS: InputBindings = { zoom: 'ctrl-wheel', switch: 'wheel' }
 
 export const CONFIG_DEFAULTS: AppConfig = {
   version: 1,
@@ -44,5 +58,15 @@ export const CONFIG_DEFAULTS: AppConfig = {
   detailOpen: true,
   splitRatio: SPLIT_DEFAULT,
   theme: DEFAULT_THEME,
+  viewerInput: { ...INPUT_DEFAULTS },
+  fullscreenInput: { ...INPUT_DEFAULTS },
   window: null,
+}
+
+/** 滚轮只能承担一种操作：缩放优先，切换自动改为上下键。 */
+export function normalizeInput(input: InputBindings): InputBindings {
+  if (input.zoom === 'wheel' && input.switch === 'wheel') {
+    return { zoom: 'wheel', switch: 'arrows' }
+  }
+  return input
 }

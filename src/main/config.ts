@@ -4,8 +4,11 @@ import {
   CONFIG_DEFAULTS,
   GRID_COLUMNS_MAX,
   GRID_COLUMNS_MIN,
+  INPUT_DEFAULTS,
+  normalizeInput,
   type AppConfig,
   type ConfigPatch,
+  type InputBindings,
   type WindowPlacement,
 } from '../shared/config'
 import { SPLIT_MAX, SPLIT_MIN } from '../shared/split'
@@ -16,10 +19,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function cleanInput(value: unknown): InputBindings {
+  if (!isRecord(value)) return { ...INPUT_DEFAULTS }
+  const zoom = value.zoom === 'wheel' ? 'wheel' : 'ctrl-wheel'
+  const swap = value.switch === 'arrows' ? 'arrows' : 'wheel'
+  return normalizeInput({ zoom, switch: swap })
+}
+
 function copy(config: AppConfig): AppConfig {
   return {
     ...config,
     sort: { ...config.sort },
+    viewerInput: { ...config.viewerInput },
+    fullscreenInput: { ...config.fullscreenInput },
     window: config.window ? { ...config.window } : null,
   }
 }
@@ -70,6 +82,8 @@ export function sanitizeConfig(raw: unknown): AppConfig {
     detailOpen: typeof raw.detailOpen === 'boolean' ? raw.detailOpen : true,
     splitRatio: cleanSplitRatio(raw.splitRatio),
     theme: isThemeName(raw.theme) ? raw.theme : DEFAULT_THEME,
+    viewerInput: cleanInput(raw.viewerInput),
+    fullscreenInput: cleanInput(raw.fullscreenInput),
     window: cleanWindow(raw.window),
   }
 }
@@ -101,6 +115,14 @@ export class ConfigStore {
       detailOpen: patch.detailOpen === undefined ? current.detailOpen : patch.detailOpen,
       splitRatio: patch.splitRatio === undefined ? current.splitRatio : patch.splitRatio,
       theme: patch.theme === undefined ? current.theme : patch.theme,
+      viewerInput:
+        patch.viewerInput === undefined
+          ? current.viewerInput
+          : normalizeInput({ ...current.viewerInput, ...patch.viewerInput }),
+      fullscreenInput:
+        patch.fullscreenInput === undefined
+          ? current.fullscreenInput
+          : normalizeInput({ ...current.fullscreenInput, ...patch.fullscreenInput }),
       window: patch.window === undefined ? current.window : patch.window,
     }
     const next = sanitizeConfig(merged)

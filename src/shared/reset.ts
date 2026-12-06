@@ -19,6 +19,8 @@ export function resetPrefsPatch(): ConfigPatch {
     detailOpen: CONFIG_DEFAULTS.detailOpen,
     splitRatio: CONFIG_DEFAULTS.splitRatio,
     theme: CONFIG_DEFAULTS.theme,
+    viewerInput: { ...CONFIG_DEFAULTS.viewerInput },
+    fullscreenInput: { ...CONFIG_DEFAULTS.fullscreenInput },
     window: null,
   }
 }

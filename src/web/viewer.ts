@@ -9,6 +9,7 @@ import { VideoController } from './video-controls'
 import { readVideoMeta, videoRows } from './video-meta'
 import { WheelNavigator } from './wheel-nav'
 import { Zoom, type ZoomState } from './zoom'
+import type { InputBindings } from '../shared/config'
 
 interface ViewerElements {
   root: HTMLElement
@@ -65,6 +66,7 @@ interface ViewerOptions {
   onIndexChange(item: MediaItem): void
   onZoomChange?(state: ZoomState): void
   onImageClick?(): void
+  input(): InputBindings
 }
 
 const cache = new ImageCache()
@@ -439,7 +441,9 @@ export class Viewer {
       'wheel',
       (event) => {
         if (!this.isOpen()) return
-        if (event.ctrlKey) {
+        const bind = this.options.input()
+        const zoomByWheel = bind.zoom === 'wheel' ? !event.ctrlKey : event.ctrlKey
+        if (zoomByWheel) {
           event.preventDefault()
           if (!this.imageActive) return
           const rect = stage.getBoundingClientRect()
@@ -456,6 +460,8 @@ export class Viewer {
           this.applyZoom(this.zoom.zoomAt(event.clientX - rect.left, event.clientY - rect.top, factor))
           return
         }
+        if (event.ctrlKey) event.preventDefault()
+        if (bind.switch !== 'wheel') return
         event.preventDefault()
         const direction = this.wheelNav.feed(event.deltaY, performance.now())
         if (direction !== 0) this.step(direction)

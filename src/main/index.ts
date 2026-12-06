@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, ipcMain, Menu, screen, shell, webContents } from 'electron'
 import type { FsResult } from '../shared/api'
-import type { WindowPlacement } from '../shared/config'
+import type { AppConfig, WindowPlacement } from '../shared/config'
 import { buildAboutInfo } from '../shared/about'
 import { resetPatch, type ResetKind } from '../shared/reset'
 import { isThemeName, type ThemeName } from '../shared/theme'
@@ -155,8 +155,22 @@ if (!gotLock) {
       join(app.getPath('userData'), 'fastviewer-config.json'),
       (message) => logger.warn(message),
     )
+    const broadcastConfig = (next: AppConfig): void => {
+      const guest = guestContents()
+      if (guest && !guest.isDestroyed()) guest.send('fv:config', next)
+    }
     ipcMain.handle('fv:get-config', () => config.get())
-    ipcMain.handle('fv:patch-config', (_event, patch) => config.patch(patch))
+    ipcMain.handle('fv:patch-config', (_event, patch) => {
+      const next = config.patch(patch)
+      broadcastConfig(next)
+      return next
+    })
+    ipcMain.handle('shell:get-config', () => config.get())
+    ipcMain.handle('shell:patch-config', (_event, patch) => {
+      const next = config.patch(patch)
+      broadcastConfig(next)
+      return next
+    })
     const broadcastTheme = (theme: ThemeName): void => {
       for (const win of BrowserWindow.getAllWindows()) {
         if (!win.isDestroyed()) win.webContents.send('shell:theme', theme)

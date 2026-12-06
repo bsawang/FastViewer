@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { HostApi } from '../shared/api'
-import type { ConfigPatch } from '../shared/config'
+import type { ConfigPatch, AppConfig } from '../shared/config'
 import type { ThemeName } from '../shared/theme'
 
 const fvHost: HostApi = {
@@ -33,6 +33,9 @@ const fvHost: HostApi = {
     ipcRenderer.on('fv:config-reset', (_event, kind: unknown) => {
       cb(kind === 'prefs' ? 'prefs' : 'layout')
     })
+  },
+  onConfig: (cb: (config: AppConfig) => void): void => {
+    ipcRenderer.on('fv:config', (_event, config: AppConfig) => cb(config))
   },
   onTheme: (cb: (theme: ThemeName) => void): void => {
     ipcRenderer.on('fv:theme', (_event, theme: ThemeName) => cb(theme))

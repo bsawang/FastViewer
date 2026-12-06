@@ -464,6 +464,83 @@ body.maximized .ico-restore {
   font-size: var(--fs-12);
 }
 
+.fv-assoc-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+}
+
+.fv-assoc-apply {
+  padding: 2px 10px;
+  border: 1px solid var(--fv-accent);
+  border-radius: var(--r-sm);
+  background: var(--fv-fill);
+  color: var(--fv-text);
+  font: var(--fs-12) / 1.2 var(--font-ui);
+  cursor: default;
+  transition: opacity var(--t-hover) linear;
+}
+
+.fv-assoc-apply:disabled {
+  border-color: var(--fv-line);
+  background: transparent;
+  color: var(--fv-muted);
+  opacity: 0.6;
+}
+
+.fv-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  margin-top: 6px;
+}
+
+.fv-input-label {
+  min-width: 3.5em;
+  color: var(--fv-text);
+  font-size: var(--fs-12);
+}
+
+.fv-input-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fv-muted);
+  font-size: var(--fs-12);
+}
+
+.fv-seg {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--fv-line);
+  border-radius: var(--r-sm);
+}
+
+.fv-seg button {
+  border: 0;
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--fv-muted);
+  font: var(--fs-12) / 1.4 var(--font-ui);
+  cursor: default;
+  transition:
+    background-color var(--t-hover) linear,
+    color var(--t-hover) linear;
+}
+
+.fv-seg button + button {
+  border-left: 1px solid var(--fv-line);
+}
+
+.fv-seg button[aria-pressed='true'] {
+  background: var(--fv-fill);
+  color: var(--fv-text);
+}
+
+.fv-seg button:not([aria-pressed='true']):hover {
+  color: var(--fv-text);
+}
+
 .fv-panel-actions {
   display: grid;
   gap: var(--gap-2);

@@ -3,6 +3,11 @@ import {
   type AssociationInfo,
   type AssociationTypeInfo,
 } from '../shared/associations'
+import {
+  INPUT_DEFAULTS,
+  normalizeInput,
+  type InputBindings,
+} from '../shared/config'
 import { DEFAULT_THEME, THEME_LABELS, isThemeName, type ThemeName } from '../shared/theme'
 
 const api = window.fvShell
@@ -166,8 +171,10 @@ const aboutConfig = document.querySelector<HTMLElement>('#about-config')
 const assocGroupsEl = document.querySelector<HTMLElement>('#assoc-groups')
 const assocNote = document.querySelector<HTMLElement>('#assoc-note')
 const assocSummary = document.querySelector<HTMLElement>('#assoc-summary')
+const assocApply = document.querySelector<HTMLButtonElement>('#assoc-apply')
 let toastTimer = 0
 let assocInfo: AssociationInfo | null = null
+let assocDraft: Set<string> | null = null
 let assocBusy = false
 
 function showToast(message: string): void {
@@ -196,16 +203,27 @@ function associationTooltip(type: AssociationTypeInfo): string {
   return `.${type.ext} · ${registered} · ${system}`
 }
 
+function registeredExts(info: AssociationInfo): Set<string> {
+  return new Set(info.types.filter((type) => type.registered).map((type) => type.ext))
+}
+
+function ensureDraft(): Set<string> {
+  if (!assocDraft) assocDraft = assocInfo ? registeredExts(assocInfo) : new Set()
+  return assocDraft
+}
+
 function renderAssociations(): void {
   const info = assocInfo
   if (!assocGroupsEl || !info) return
   const types = new Map(info.types.map((type) => [type.ext, type]))
+  const checked = (type: AssociationTypeInfo): boolean =>
+    assocDraft ? assocDraft.has(type.ext) : type.registered
   assocGroupsEl.replaceChildren(
     ...ASSOCIATION_GROUPS.map((group) => {
       const groupTypes = group.exts
         .map((ext) => types.get(ext))
         .filter((type): type is AssociationTypeInfo => Boolean(type))
-      const allOn = groupTypes.length > 0 && groupTypes.every((type) => type.registered)
+      const allOn = groupTypes.length > 0 && groupTypes.every((type) => checked(type))
       const section = document.createElement('div')
       section.className = 'fv-assoc-group'
       const head = document.createElement('div')
@@ -218,20 +236,23 @@ function renderAssociations(): void {
       toggleAll.textContent = allOn ? '全不选' : '全选'
       toggleAll.disabled = assocBusy || !info.editable
       toggleAll.addEventListener('click', () => {
-        void applyAssociations(
-          groupTypes.map((type) => type.ext),
-          !allOn,
-        )
+        const draft = ensureDraft()
+        for (const type of groupTypes) {
+          if (allOn) draft.delete(type.ext)
+          else draft.add(type.ext)
+        }
+        renderAssociations()
       })
       head.append(label, toggleAll)
       const chips = document.createElement('div')
       chips.className = 'fv-assoc-chips'
       for (const type of groupTypes) {
+        const on = checked(type)
         const chip = document.createElement('button')
         chip.type = 'button'
         chip.className = 'fv-assoc-chip'
         chip.setAttribute('role', 'checkbox')
-        chip.setAttribute('aria-checked', String(type.registered))
+        chip.setAttribute('aria-checked', String(on))
         chip.dataset.ext = type.ext
         chip.dataset.default = type.defaultApp
         chip.title = associationTooltip(type)
@@ -243,7 +264,10 @@ function renderAssociations(): void {
         chip.append(icon, document.createTextNode(`.${type.ext}`))
         chip.disabled = assocBusy || !info.editable
         chip.addEventListener('click', () => {
-          void applyAssociations([type.ext], !type.registered)
+          const draft = ensureDraft()
+          if (draft.has(type.ext)) draft.delete(type.ext)
+          else draft.add(type.ext)
+          renderAssociations()
         })
         chips.append(chip)
       }
@@ -251,22 +275,35 @@ function renderAssociations(): void {
       return section
     }),
   )
-  const registered = info.types.filter((type) => type.registered).length
+  const actual = info.types.filter((type) => type.registered).length
   const defaults = info.types.filter((type) => type.defaultApp === 'self').length
+  const dirty =
+    assocDraft !== null &&
+    (assocDraft.size !== actual ||
+      info.types.some((type) => type.registered !== assocDraft?.has(type.ext)))
   if (assocSummary) {
-    assocSummary.textContent = `已登记 ${registered} / ${info.types.length} 个类型${
-      defaults > 0 ? ` · 其中 ${defaults} 个是系统默认` : ''
-    }`
+    if (dirty && assocDraft) {
+      assocSummary.textContent = `已勾选 ${assocDraft.size} / ${info.types.length} 项，点击「应用」生效`
+    } else {
+      assocSummary.textContent = `已登记 ${actual} / ${info.types.length} 个类型${
+        defaults > 0 ? ` · 其中 ${defaults} 个是系统默认` : ''
+      }`
+    }
+  }
+  if (assocApply) {
+    assocApply.disabled = assocBusy || !info.editable || !dirty
+    assocApply.hidden = !info.editable
   }
   if (assocNote) {
     assocNote.textContent = info.editable
-      ? '勾选后该类型会出现在“打开方式”中。Windows 10 的默认程序需在系统设置中确认，本应用不会强行改写。'
+      ? '勾选需要的类型后点击「应用」。Windows 10 的默认程序需在系统设置中确认，本应用不会强行改写。'
       : '开发模式只读；安装版可修改文件关联。'
   }
 }
 
 async function loadAssociations(): Promise<void> {
   if (assocNote) assocNote.textContent = '正在读取文件关联…'
+  assocDraft = null
   try {
     assocInfo = await api.associations()
     renderAssociations()
@@ -277,13 +314,26 @@ async function loadAssociations(): Promise<void> {
   }
 }
 
-async function applyAssociations(exts: string[], enabled: boolean): Promise<void> {
-  if (!assocInfo?.editable || assocBusy) return
+async function applyAssociations(): Promise<void> {
+  const info = assocInfo
+  if (!info?.editable || assocBusy || !assocDraft) return
+  const current = registeredExts(info)
+  const add = [...assocDraft].filter((ext) => !current.has(ext))
+  const remove = [...current].filter((ext) => !assocDraft?.has(ext))
+  if (add.length === 0 && remove.length === 0) {
+    assocDraft = null
+    renderAssociations()
+    return
+  }
   assocBusy = true
   renderAssociations()
   try {
-    assocInfo = await api.setAssociations(exts, enabled)
-    showToast(enabled ? '已登记所选文件类型' : '已取消所选文件类型')
+    let next = info
+    if (add.length > 0) next = await api.setAssociations(add, true)
+    if (remove.length > 0) next = await api.setAssociations(remove, false)
+    assocInfo = next
+    assocDraft = null
+    showToast('已应用文件关联')
   } catch (error) {
     showToast(`修改文件关联失败：${errorText(error)}`)
   } finally {
@@ -291,6 +341,78 @@ async function applyAssociations(exts: string[], enabled: boolean): Promise<void
     renderAssociations()
   }
 }
+
+type InputScope = 'viewer' | 'fullscreen'
+
+const inputRows: Record<InputScope, HTMLElement | null> = {
+  viewer: document.querySelector<HTMLElement>('.fv-input-row[data-scope="viewer"]'),
+  fullscreen: document.querySelector<HTMLElement>('.fv-input-row[data-scope="fullscreen"]'),
+}
+
+let inputs: { viewer: InputBindings; fullscreen: InputBindings } = {
+  viewer: { ...INPUT_DEFAULTS },
+  fullscreen: { ...INPUT_DEFAULTS },
+}
+
+function fillInputs(): void {
+  for (const scope of ['viewer', 'fullscreen'] as const) {
+    const row = inputRows[scope]
+    if (!row) continue
+    const bindings = inputs[scope]
+    for (const button of row.querySelectorAll<HTMLButtonElement>('[data-zoom]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.zoom === bindings.zoom))
+    }
+    for (const button of row.querySelectorAll<HTMLButtonElement>('[data-switch]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.switch === bindings.switch))
+    }
+  }
+}
+
+async function saveInputs(
+  scope: InputScope,
+  change: Partial<InputBindings>,
+): Promise<void> {
+  inputs[scope] = normalizeInput({ ...inputs[scope], ...change })
+  fillInputs()
+  try {
+    const config =
+      scope === 'viewer'
+        ? await api.patchConfig({ viewerInput: inputs.viewer })
+        : await api.patchConfig({ fullscreenInput: inputs.fullscreen })
+    inputs = { viewer: { ...config.viewerInput }, fullscreen: { ...config.fullscreenInput } }
+    fillInputs()
+  } catch (error) {
+    showToast(`保存操作方式失败：${errorText(error)}`)
+  }
+}
+
+for (const scope of ['viewer', 'fullscreen'] as const) {
+  inputRows[scope]?.addEventListener('click', (event) => {
+    const target = event.target
+    if (!(target instanceof HTMLButtonElement)) return
+    if (target.dataset.zoom) {
+      const zoom = target.dataset.zoom === 'wheel' ? 'wheel' : 'ctrl-wheel'
+      void saveInputs(scope, { zoom })
+      return
+    }
+    if (target.dataset.switch) {
+      const swap = target.dataset.switch === 'arrows' ? 'arrows' : 'wheel'
+      void saveInputs(scope, { switch: swap })
+    }
+  })
+}
+
+void api
+  .getConfig()
+  .then((config) => {
+    inputs = { viewer: { ...config.viewerInput }, fullscreen: { ...config.fullscreenInput } }
+    fillInputs()
+  })
+  .catch(() => {})
+
+assocApply?.addEventListener('click', () => {
+  void applyAssociations()
+})
 
 async function openSettings(): Promise<void> {
   if (!settings) return

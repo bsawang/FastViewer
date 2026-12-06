@@ -4,6 +4,8 @@ export interface KeyContext {
   viewerOpen: boolean
   video: boolean
   shift: boolean
+  /** 图片模式下上下键是否用于切换上一张 / 下一张。 */
+  arrowSwitch?: boolean
 }
 export type KeyAction =
   | 'none'
@@ -41,9 +43,11 @@ export function resolveKeyAction(key: string, context: KeyContext): KeyAction {
     case 'ArrowRight':
       return context.video && context.shift ? 'seek-forward' : 'next'
     case 'ArrowUp':
-      return context.video ? 'volume-up' : 'none'
+      if (context.video) return 'volume-up'
+      return context.arrowSwitch ? 'prev' : 'none'
     case 'ArrowDown':
-      return context.video ? 'volume-down' : 'none'
+      if (context.video) return 'volume-down'
+      return context.arrowSwitch ? 'next' : 'none'
     case 'm':
     case 'M':
       return context.video ? 'toggle-mute' : 'none'

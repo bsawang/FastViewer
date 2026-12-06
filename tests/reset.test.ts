@@ -18,6 +18,8 @@ describe('reset patches', () => {
       detailOpen: true,
       splitRatio: 0.45,
       theme: 'midnight',
+      viewerInput: { zoom: 'ctrl-wheel', switch: 'wheel' },
+      fullscreenInput: { zoom: 'ctrl-wheel', switch: 'wheel' },
       window: null,
     })
   })

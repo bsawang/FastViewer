@@ -37,6 +37,8 @@ export interface ShellApi {
   getTheme(): Promise<ThemeName>
   setTheme(theme: ThemeName): Promise<void>
   onTheme(cb: (theme: ThemeName) => void): void
+  getConfig(): Promise<AppConfig>
+  patchConfig(patch: ConfigPatch): Promise<AppConfig>
 }
 
 export interface HostApi {
@@ -57,5 +59,6 @@ export interface HostApi {
   onDirChanged(cb: (dirPath: string) => void): void
   onOpenPath(cb: (path: string) => void): void
   onConfigReset(cb: (kind: ResetKind) => void): void
+  onConfig(cb: (config: AppConfig) => void): void
   onTheme(cb: (theme: ThemeName) => void): void
 }

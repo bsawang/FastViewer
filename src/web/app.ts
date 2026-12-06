@@ -11,7 +11,15 @@ import { ThumbnailService } from './thumbnails'
 import { Viewer } from './viewer'
 import { SPLIT_DEFAULT, clampSplitRatio, splitWidths } from '../shared/split'
 import { folderTitle } from '../shared/path-title'
-import { GRID_COLUMNS_MAX, GRID_COLUMNS_MIN, type SortKey, type SortOrder } from '../shared/config'
+import {
+  GRID_COLUMNS_MAX,
+  GRID_COLUMNS_MIN,
+  INPUT_DEFAULTS,
+  type AppConfig,
+  type InputBindings,
+  type SortKey,
+  type SortOrder,
+} from '../shared/config'
 import type { DriveInfo } from '../shared/drives'
 import type { PlaceInfo } from '../shared/places'
 import type { ThemeName } from '../shared/theme'
@@ -66,6 +74,8 @@ let detailOpen = true
 let splitPersistTimer = 0
 let viewerPath: string | null = null
 let sort: { key: SortKey; order: SortOrder } = { key: 'name', order: 'asc' }
+let viewerInput: InputBindings = { ...INPUT_DEFAULTS }
+let fullscreenInput: InputBindings = { ...INPUT_DEFAULTS }
 
 const viewer = new Viewer(
   {
@@ -127,6 +137,7 @@ const viewer = new Viewer(
       grid.setCurrent(gridIndexOfPath(item.path))
     },
     onImageClick: () => openFullscreen(),
+    input: () => viewerInput,
   },
 )
 
@@ -165,6 +176,7 @@ const fullscreen = new FullscreenLayer(
       window.fvHost?.setImmersive(false)
       publishState()
     },
+    input: () => fullscreenInput,
   },
 )
 
@@ -356,6 +368,7 @@ function bindSplit(): void {
       viewerOpen: viewer.isOpen(),
       video: viewer.isVideoActive(),
       shift: event.shiftKey,
+      arrowSwitch: (fullscreen.isOpen() ? fullscreenInput : viewerInput).switch === 'arrows',
     })
     if (action === 'none') return
     event.preventDefault()
@@ -911,10 +924,16 @@ function applyTheme(theme: ThemeName): void {
   document.documentElement.dataset.theme = theme
 }
 
+function applyInputs(config: AppConfig): void {
+  viewerInput = { ...config.viewerInput }
+  fullscreenInput = { ...config.fullscreenInput }
+}
+
 async function applyReset(kind: 'layout' | 'prefs'): Promise<void> {
   const next = await window.fvHost?.getConfig().catch(() => null)
   if (next) {
     applyTheme(next.theme)
+    applyInputs(next)
     applyColumns(next.gridColumns, false)
     splitRatio = next.splitRatio
     detailOpen = next.detailOpen
@@ -967,10 +986,12 @@ async function boot(): Promise<void> {
     void applyReset(kind)
   })
   window.fvHost?.onTheme(applyTheme)
+  window.fvHost?.onConfig(applyInputs)
 
   const config = await window.fvHost?.getConfig().catch(() => null)
   if (config) {
     applyTheme(config.theme)
+    applyInputs(config)
     applyColumns(config.gridColumns, false)
     splitRatio = config.splitRatio
     detailOpen = config.detailOpen
