@@ -23,6 +23,7 @@ const fvHost: HostApi = {
   createFolder: (dirPath: string, name: string) =>
     ipcRenderer.invoke('fv:fs-mkdir', dirPath, name),
   watchDir: (dirPath: string) => ipcRenderer.invoke('fv:watch-dir', dirPath),
+  imageSize: (paths: string[]) => ipcRenderer.invoke('fv:image-size', paths),
   onDirChanged: (cb: (dirPath: string) => void): void => {
     ipcRenderer.on('fv:dir-changed', (_event, dirPath: string) => cb(dirPath))
   },

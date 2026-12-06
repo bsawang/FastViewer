@@ -25,7 +25,8 @@ export function clampScale(scale: number): number {
 
 export function fitScale(image: Size, view: Size): number {
   if (!ready(image, view)) return 1
-  return clampScale(Math.min(1, view.width / image.width, view.height / image.height))
+  // 小图也放大到贴合视口，避免图片只占中间一小块。
+  return clampScale(Math.min(view.width / image.width, view.height / image.height))
 }
 
 export function fitState(image: Size, view: Size): ZoomState {

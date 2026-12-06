@@ -7,6 +7,7 @@ describe('reset patches', () => {
       gridColumns: 4,
       detailOpen: true,
       splitRatio: 0.45,
+      thumbFit: 'cover',
     })
   })
 
@@ -17,6 +18,7 @@ describe('reset patches', () => {
       gridColumns: 4,
       detailOpen: true,
       splitRatio: 0.45,
+      thumbFit: 'cover',
       theme: 'midnight',
       viewerInput: { zoom: 'ctrl-wheel', switch: 'wheel' },
       fullscreenInput: { zoom: 'ctrl-wheel', switch: 'wheel' },

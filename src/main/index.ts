@@ -20,6 +20,7 @@ import {
   renameEntry,
 } from './file-ops'
 import { logger } from './logger'
+import { imageSizes } from './image-size'
 import { firstOpenTarget, type PathProbe } from './open-target'
 import { checkAbsolutePath } from './path-guard'
 import { listPlaces, listQuickAccessPlaces, mergePlaces } from './places'
@@ -230,6 +231,16 @@ if (!gotLock) {
       const path = startupPath
       startupPath = null
       return path
+    })
+    ipcMain.handle('fv:image-size', (_event, input: unknown) => {
+      if (!Array.isArray(input)) return []
+      const paths: string[] = []
+      for (const value of input) {
+        if (typeof value !== 'string') continue
+        const checked = checkAbsolutePath(value)
+        if (checked.ok) paths.push(checked.path)
+      }
+      return imageSizes(paths)
     })
     ipcMain.handle('fv:watch-dir', (_event, input: unknown) => {
       if (input === '') {

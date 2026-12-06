@@ -6,6 +6,7 @@ import {
   GRID_COLUMNS_MIN,
   INPUT_DEFAULTS,
   assignInput,
+  isThumbFit,
   normalizeInput,
   type AppConfig,
   type ConfigPatch,
@@ -91,6 +92,7 @@ export function sanitizeConfig(raw: unknown): AppConfig {
     gridColumns: cleanColumns(raw.gridColumns),
     detailOpen: typeof raw.detailOpen === 'boolean' ? raw.detailOpen : true,
     splitRatio: cleanSplitRatio(raw.splitRatio),
+    thumbFit: isThumbFit(raw.thumbFit) ? raw.thumbFit : CONFIG_DEFAULTS.thumbFit,
     theme: isThemeName(raw.theme) ? raw.theme : DEFAULT_THEME,
     viewerInput: cleanInput(raw.viewerInput),
     fullscreenInput: cleanInput(raw.fullscreenInput),
@@ -124,6 +126,7 @@ export class ConfigStore {
       gridColumns: patch.gridColumns === undefined ? current.gridColumns : patch.gridColumns,
       detailOpen: patch.detailOpen === undefined ? current.detailOpen : patch.detailOpen,
       splitRatio: patch.splitRatio === undefined ? current.splitRatio : patch.splitRatio,
+      thumbFit: patch.thumbFit === undefined ? current.thumbFit : patch.thumbFit,
       theme: patch.theme === undefined ? current.theme : patch.theme,
       viewerInput:
         patch.viewerInput === undefined

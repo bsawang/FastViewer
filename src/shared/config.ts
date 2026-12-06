@@ -14,6 +14,8 @@ export interface WindowPlacement {
 
 export type ZoomBinding = 'wheel' | 'ctrl-wheel'
 export type SwitchBinding = 'wheel' | 'ctrl-wheel' | 'arrows'
+/** 缩略图填充方式：填充铺满容器，自适应保持比例完整显示。 */
+export type ThumbFit = 'cover' | 'contain'
 
 export interface InputBindings {
   zoom: ZoomBinding
@@ -27,6 +29,7 @@ export interface AppConfig {
   gridColumns: number
   detailOpen: boolean
   splitRatio: number
+  thumbFit: ThumbFit
   theme: ThemeName
   viewerInput: InputBindings
   fullscreenInput: InputBindings
@@ -39,6 +42,7 @@ export interface ConfigPatch {
   gridColumns?: number
   detailOpen?: boolean
   splitRatio?: number
+  thumbFit?: ThumbFit
   theme?: ThemeName
   viewerInput?: Partial<InputBindings>
   fullscreenInput?: Partial<InputBindings>
@@ -57,6 +61,7 @@ export const CONFIG_DEFAULTS: AppConfig = {
   gridColumns: 4,
   detailOpen: true,
   splitRatio: SPLIT_DEFAULT,
+  thumbFit: 'cover',
   theme: DEFAULT_THEME,
   viewerInput: { ...INPUT_DEFAULTS },
   fullscreenInput: { ...INPUT_DEFAULTS },
@@ -65,6 +70,10 @@ export const CONFIG_DEFAULTS: AppConfig = {
 
 const WHEEL_BINDINGS: ZoomBinding[] = ['ctrl-wheel', 'wheel']
 const SWITCH_BINDINGS: SwitchBinding[] = ['ctrl-wheel', 'wheel', 'arrows']
+
+export function isThumbFit(value: unknown): value is ThumbFit {
+  return value === 'cover' || value === 'contain'
+}
 
 /** 缩放只有两种滚轮方式，切换可再选上下键；滚轮不能同时被两者占用。 */
 export function normalizeInput(input: InputBindings): InputBindings {

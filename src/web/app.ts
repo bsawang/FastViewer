@@ -7,7 +7,9 @@ import { resolveKeyAction } from './keymap'
 import { buildMediaSeq } from './media-seq'
 import { findMediaIndex, parentOf } from './open-request'
 import { ConfirmDialog, NameDialog } from './name-dialog'
+import { matchesRatio } from './ratio'
 import { ThumbnailService } from './thumbnails'
+import { probeVideoSize } from './video-size'
 import { Viewer } from './viewer'
 import { SPLIT_DEFAULT, clampSplitRatio, splitWidths } from '../shared/split'
 import { folderTitle } from '../shared/path-title'
@@ -19,6 +21,7 @@ import {
   type InputBindings,
   type SortKey,
   type SortOrder,
+  type ThumbFit,
 } from '../shared/config'
 import type { DriveInfo } from '../shared/drives'
 import type { PlaceInfo } from '../shared/places'
@@ -46,6 +49,13 @@ const sortButtons: Record<SortKey, HTMLButtonElement> = {
   size: document.getElementById('sort-size') as HTMLButtonElement,
 }
 const sortOrderButton = document.getElementById('sort-order') as HTMLButtonElement
+const thumbModeButton = document.getElementById('thumb-mode') as HTMLButtonElement
+const ratioButton = document.getElementById('ratio-button') as HTMLButtonElement
+const ratioMenu = document.getElementById('ratio-menu') as HTMLElement
+const ratioClear = document.getElementById('ratio-clear') as HTMLButtonElement
+const ratioChecks = Array.from(
+  ratioMenu.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+)
 
 const grid = new Grid()
 const thumbnails = new ThumbnailService()
@@ -76,6 +86,10 @@ let viewerPath: string | null = null
 let sort: { key: SortKey; order: SortOrder } = { key: 'name', order: 'asc' }
 let viewerInput: InputBindings = { ...INPUT_DEFAULTS }
 let fullscreenInput: InputBindings = { ...INPUT_DEFAULTS }
+let thumbFit: ThumbFit = 'cover'
+const ratioFilter = new Set<string>()
+/** 按 path + 修改时间缓存尺寸，null 表示读取失败（保留该项，避免误藏）。 */
+const dimsCache = new Map<string, { width: number; height: number } | null>()
 
 const viewer = new Viewer(
   {
@@ -444,9 +458,44 @@ function applySort(next: { key?: SortKey; order?: SortOrder }): void {
   void openDir(currentPath, true)
 }
 
+function thumbFitLabel(fit: ThumbFit): string {
+  return fit === 'contain' ? '自适应' : '填充'
+}
+
+function applyThumbFit(fit: ThumbFit, persist = false): void {
+  thumbFit = fit
+  wall.classList.toggle('fv-wall--contain', fit === 'contain')
+  thumbModeButton.textContent = thumbFitLabel(fit)
+  thumbModeButton.title =
+    fit === 'contain'
+      ? '缩略图保持比例完整显示，点击切换为填充'
+      : '缩略图裁剪铺满容器，点击切换为自适应'
+  if (persist) void window.fvHost?.patchConfig({ thumbFit: fit })
+}
+
+function updateRatioUi(): void {
+  ratioButton.classList.toggle('is-active', ratioFilter.size > 0)
+  ratioButton.textContent = ratioFilter.size > 0 ? `比例 ${ratioFilter.size}` : '比例'
+  ratioButton.setAttribute('aria-expanded', String(!ratioMenu.hidden))
+  for (const check of ratioChecks) check.checked = ratioFilter.has(check.value)
+}
+
+function closeRatioMenu(): void {
+  if (ratioMenu.hidden) return
+  ratioMenu.hidden = true
+  updateRatioUi()
+}
+
+async function applyRatioFilter(): Promise<void> {
+  updateRatioUi()
+  if (!currentPath) return
+  await openDir(currentPath, true)
+}
+
 function bindToolbar(): void {
   updateToolbar(grid.getColumns())
   updateSortUi()
+  updateRatioUi()
   for (const key of ['name', 'mtime', 'size'] as SortKey[]) {
     sortButtons[key].addEventListener('click', () => applySort({ key }))
   }
@@ -471,6 +520,28 @@ function bindToolbar(): void {
     },
     { passive: false },
   )
+  thumbModeButton.addEventListener('click', (event) => {
+    event.stopPropagation()
+    applyThumbFit(thumbFit === 'contain' ? 'cover' : 'contain', true)
+  })
+  ratioButton.addEventListener('click', (event) => {
+    event.stopPropagation()
+    ratioMenu.hidden = !ratioMenu.hidden
+    updateRatioUi()
+  })
+  ratioMenu.addEventListener('click', (event) => event.stopPropagation())
+  for (const check of ratioChecks) {
+    check.addEventListener('change', () => {
+      if (check.checked) ratioFilter.add(check.value)
+      else ratioFilter.delete(check.value)
+      void applyRatioFilter()
+    })
+  }
+  ratioClear.addEventListener('click', () => {
+    if (ratioFilter.size === 0) return
+    ratioFilter.clear()
+    void applyRatioFilter()
+  })
 }
 
 function bindBackTop(): void {
@@ -507,6 +578,88 @@ async function fetchPage(
   }
   if (!body) throw new Error('加载失败')
   return body
+}
+
+/** 比例筛选需要全量条目才能算对总数；目录列表接口本身很便宜，按页拉完即可。 */
+async function fetchAllEntries(
+  path: string,
+  limit: number,
+  fresh: boolean,
+  requestId: number,
+): Promise<DirResponse | null> {
+  const first = await fetchPage(path, 0, limit, fresh)
+  let entries = first.entries
+  let total = first.total
+  while (ratioFilter.size > 0 && entries.length < total) {
+    if (requestId !== generation) return null
+    const next = await fetchPage(path, entries.length, PAGE_LIMIT, fresh)
+    if (next.entries.length === 0) {
+      total = entries.length
+      break
+    }
+    entries = entries.concat(next.entries)
+    total = next.total
+  }
+  return { ...first, entries, total }
+}
+
+function dimsKey(item: GridItem): string {
+  return `${item.path}|${item.mtimeMs}`
+}
+
+function mediaUrl(item: GridItem): string {
+  return `/api/file?path=${encodeURIComponent(item.path)}&v=${item.mtimeMs}`
+}
+
+/** 视频尺寸只能由浏览器解封装；并发固定 3 路，兼顾速度与磁盘压力。 */
+async function probeVideos(videos: GridItem[], cancelled: () => boolean): Promise<void> {
+  let cursor = 0
+  const worker = async (): Promise<void> => {
+    while (cursor < videos.length && !cancelled()) {
+      const item = videos[cursor]
+      cursor += 1
+      const size = await probeVideoSize(mediaUrl(item))
+      dimsCache.set(dimsKey(item), size)
+    }
+  }
+  await Promise.all([worker(), worker(), worker()])
+}
+
+/** 补齐缺失尺寸：图片走主进程只读文件头，视频用隐藏 video 读元数据。 */
+async function ensureSizes(entries: GridItem[], cancelled: () => boolean): Promise<void> {
+  const images: GridItem[] = []
+  const videos: GridItem[] = []
+  for (const entry of entries) {
+    if (entry.kind === 'dir' || dimsCache.has(dimsKey(entry))) continue
+    if (entry.kind === 'image') images.push(entry)
+    else videos.push(entry)
+  }
+  if (images.length > 0) {
+    const sizes =
+      (await window.fvHost?.imageSize(images.map((item) => item.path)).catch(() => [])) ?? []
+    const byPath = new Map(sizes.map((size) => [size.path, size]))
+    for (const item of images) {
+      const size = byPath.get(item.path)
+      dimsCache.set(dimsKey(item), size ? { width: size.width, height: size.height } : null)
+    }
+  }
+  if (cancelled()) return
+  await probeVideos(videos, cancelled)
+}
+
+/** 未选比例时原样返回；尺寸未知的项保留，避免把文件误藏起来。 */
+async function filterByRatio(
+  entries: GridItem[],
+  cancelled: () => boolean,
+): Promise<GridItem[] | null> {
+  if (ratioFilter.size === 0) return entries
+  await ensureSizes(entries, cancelled)
+  if (cancelled()) return null
+  return entries.filter((entry) => {
+    if (entry.kind === 'dir') return true
+    const size = dimsCache.get(dimsKey(entry))
+    return matchesRatio(size?.width ?? 0, size?.height ?? 0, ratioFilter)
+  })
 }
 
 async function fetchDrives(): Promise<{ drives: DriveInfo[]; places: PlaceInfo[] }> {
@@ -577,8 +730,10 @@ async function openDir(target: string, keepViewer = false): Promise<boolean> {
       return true
     }
 
-    const page = await fetchPage(target, 0)
-    if (requestId !== generation) return false
+    const page = await fetchAllEntries(target, PAGE_LIMIT, false, requestId)
+    if (!page || requestId !== generation) return false
+    const visible = await filterByRatio(page.entries, () => requestId !== generation)
+    if (!visible || requestId !== generation) return false
     lastErrorCode = null
 
     currentPath = page.path
@@ -586,7 +741,7 @@ async function openDir(target: string, keepViewer = false): Promise<boolean> {
     totalReal = page.total
     realLoaded = page.entries.length
     const up = upEntry()
-    items = up ? [up, ...page.entries] : page.entries
+    items = up ? [up, ...visible] : visible
 
     hideFooter()
     hideMenu()
@@ -618,14 +773,16 @@ async function refreshDir(): Promise<void> {
   refreshing = true
   const requestId = generation
   try {
-    const page = await fetchPage(currentPath, 0, Math.max(PAGE_LIMIT, realLoaded), true)
-    if (requestId !== generation) return
+    const page = await fetchAllEntries(currentPath, Math.max(PAGE_LIMIT, realLoaded), true, requestId)
+    if (!page || requestId !== generation) return
+    const visible = await filterByRatio(page.entries, () => requestId !== generation)
+    if (!visible || requestId !== generation) return
     lastErrorCode = null
     parentPath = page.parent
     totalReal = page.total
     realLoaded = page.entries.length
     const up = upEntry()
-    items = up ? [up, ...page.entries] : page.entries
+    items = up ? [up, ...visible] : visible
     grid.refreshEntries(items, displayTotal())
     viewer.syncItems(buildMediaSeq(items))
     publishState()
@@ -644,10 +801,12 @@ async function loadMore(): Promise<void> {
   try {
     const page = await fetchPage(currentPath, realLoaded)
     if (requestId !== generation) return
+    const visible = await filterByRatio(page.entries, () => requestId !== generation)
+    if (!visible || requestId !== generation) return
     realLoaded += page.entries.length
     totalReal = page.total
-    items = items.concat(page.entries)
-    grid.setEntries(page.entries, displayTotal(), false)
+    items = items.concat(visible)
+    grid.setEntries(visible, displayTotal(), false)
     hideFooter()
     publishState()
   } catch (error) {
@@ -935,6 +1094,7 @@ async function applyReset(kind: 'layout' | 'prefs'): Promise<void> {
     applyTheme(next.theme)
     applyInputs(next)
     applyColumns(next.gridColumns, false)
+    applyThumbFit(next.thumbFit)
     splitRatio = next.splitRatio
     detailOpen = next.detailOpen
     if (viewer.isOpen()) viewer.setDetailOpen(next.detailOpen, false)
@@ -971,7 +1131,10 @@ async function boot(): Promise<void> {
   })
   layoutSplit()
 
-  document.addEventListener('click', () => hideMenu())
+  document.addEventListener('click', () => {
+    hideMenu()
+    closeRatioMenu()
+  })
   bindToolbar()
   bindBackTop()
   bindSplit()
@@ -986,13 +1149,17 @@ async function boot(): Promise<void> {
     void applyReset(kind)
   })
   window.fvHost?.onTheme(applyTheme)
-  window.fvHost?.onConfig(applyInputs)
+  window.fvHost?.onConfig((config) => {
+    applyInputs(config)
+    applyThumbFit(config.thumbFit)
+  })
 
   const config = await window.fvHost?.getConfig().catch(() => null)
   if (config) {
     applyTheme(config.theme)
     applyInputs(config)
     applyColumns(config.gridColumns, false)
+    applyThumbFit(config.thumbFit)
     splitRatio = config.splitRatio
     detailOpen = config.detailOpen
     sort = { ...config.sort }

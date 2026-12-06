@@ -459,6 +459,68 @@ body {
   text-align: center;
 }
 
+/* 自适应：保持画面比例完整显示；默认填充为裁剪铺满 */
+.fv-wall--contain .fv-thumb {
+  object-fit: contain;
+  object-position: center;
+}
+
+.fv-toolbar-group--pop {
+  position: relative;
+}
+
+.fv-ratio-menu {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 128px;
+  padding: var(--gap-2);
+  border: 1px solid var(--fv-line);
+  border-radius: var(--r-sm);
+  background: var(--fv-panel);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.fv-ratio-menu[hidden] {
+  display: none;
+}
+
+.fv-ratio-option {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+  color: var(--fv-text);
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+.fv-ratio-option:hover {
+  background: var(--fv-overlay);
+}
+
+.fv-ratio-option input {
+  accent-color: var(--fv-accent);
+  cursor: pointer;
+}
+
+.fv-ratio-clear {
+  margin-top: var(--gap-1);
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 4px 6px;
+  background: var(--fv-overlay);
+  color: var(--fv-muted);
+  font: inherit;
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
 .fv-footer[hidden] {
   display: none;
 }

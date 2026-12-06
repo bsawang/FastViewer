@@ -8,6 +8,7 @@ export function resetLayoutPatch(): ConfigPatch {
     gridColumns: CONFIG_DEFAULTS.gridColumns,
     detailOpen: CONFIG_DEFAULTS.detailOpen,
     splitRatio: CONFIG_DEFAULTS.splitRatio,
+    thumbFit: CONFIG_DEFAULTS.thumbFit,
   }
 }
 
@@ -18,6 +19,7 @@ export function resetPrefsPatch(): ConfigPatch {
     gridColumns: CONFIG_DEFAULTS.gridColumns,
     detailOpen: CONFIG_DEFAULTS.detailOpen,
     splitRatio: CONFIG_DEFAULTS.splitRatio,
+    thumbFit: CONFIG_DEFAULTS.thumbFit,
     theme: CONFIG_DEFAULTS.theme,
     viewerInput: { ...CONFIG_DEFAULTS.viewerInput },
     fullscreenInput: { ...CONFIG_DEFAULTS.fullscreenInput },

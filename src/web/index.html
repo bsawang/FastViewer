@@ -30,6 +30,22 @@
               <button id="columns-larger" class="fv-toolbar-button" type="button" title="增加列数（图块变小）" aria-label="增加列数">+</button>
               <span id="grid-columns-value" class="fv-tile-value" title="每行列数">4</span>
             </div>
+            <div class="fv-toolbar-group" role="group" aria-label="缩略图模式">
+              <button id="thumb-mode" class="fv-toolbar-button fv-sort-button" type="button" title="缩略图填充方式：点击切换填充 / 自适应">填充</button>
+            </div>
+            <div class="fv-toolbar-group fv-toolbar-group--pop" role="group" aria-label="比例筛选">
+              <button id="ratio-button" class="fv-toolbar-button fv-sort-button" type="button" aria-haspopup="true" aria-expanded="false" title="按画面比例筛选">比例</button>
+              <div id="ratio-menu" class="fv-ratio-menu" hidden>
+                <label class="fv-ratio-option"><input type="checkbox" value="1:1" />1:1 方形</label>
+                <label class="fv-ratio-option"><input type="checkbox" value="4:3" />4:3 横向</label>
+                <label class="fv-ratio-option"><input type="checkbox" value="3:2" />3:2 横向</label>
+                <label class="fv-ratio-option"><input type="checkbox" value="16:9" />16:9 宽屏</label>
+                <label class="fv-ratio-option"><input type="checkbox" value="3:4" />3:4 竖向</label>
+                <label class="fv-ratio-option"><input type="checkbox" value="2:3" />2:3 竖向</label>
+                <label class="fv-ratio-option"><input type="checkbox" value="9:16" />9:16 竖屏</label>
+                <button id="ratio-clear" class="fv-ratio-clear" type="button">清除筛选</button>
+              </div>
+            </div>
           </div>
           <div id="wall" class="fv-wall"></div>
           <button id="back-top" class="fv-back-top" type="button" title="返回顶部" aria-label="返回顶部" hidden>

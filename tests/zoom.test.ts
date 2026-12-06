@@ -23,9 +23,9 @@ function imagePoint(state: ZoomState, x: number, y: number): { x: number; y: num
 }
 
 describe('fitScale', () => {
-  it('含 min(1, …)，小图不放大', () => {
-    expect(fitScale({ width: 100, height: 80 }, view)).toBe(1)
-    expect(fitScale(small, view)).toBe(1)
+  it('小图放大、大图缩小到贴合视口', () => {
+    expect(fitScale({ width: 100, height: 80 }, view)).toBeCloseTo(7.5)
+    expect(fitScale(small, view)).toBeCloseTo(2)
     expect(fitScale(big, view)).toBeCloseTo(0.2)
     expect(fitScale({ width: 4000, height: 1000 }, view)).toBeCloseTo(0.2)
     expect(fitScale({ width: 1000, height: 3000 }, view)).toBeCloseTo(0.2)
@@ -42,9 +42,9 @@ describe('fitState', () => {
     expect(fitState(big, view)).toEqual({ scale: 0.2, tx: 0, ty: 0, mode: 'fit' })
   })
 
-  it('小图 1:1 居中', () => {
-    expect(fitState(small, view)).toEqual({ scale: 1, tx: 200, ty: 150, mode: 'fit' })
-    expect(fitState({ width: 200, height: 100 }, view)).toEqual({ scale: 1, tx: 300, ty: 250, mode: 'fit' })
+  it('小图放大贴合后仍居中', () => {
+    expect(fitState(small, view)).toEqual({ scale: 2, tx: 0, ty: 0, mode: 'fit' })
+    expect(fitState({ width: 200, height: 100 }, view)).toEqual({ scale: 4, tx: 0, ty: 100, mode: 'fit' })
   })
 })
 
@@ -137,14 +137,14 @@ describe('panState', () => {
     expect(left.ty).toBe(600 - 3000 * 0.4)
   })
 
-  it('小图平移仍覆盖视口中心', () => {
-    const state = { scale: 1.5, tx: 200, ty: 150, mode: 'free' as const }
-    const far = panState(state, 10000, 10000, small, view)
+  it('缩小到贴合比例以下时仍可平移，但必须覆盖视口中心', () => {
+    const state = { scale: 1, tx: 0, ty: 0, mode: 'free' as const }
+    const far = clampPan({ ...state, tx: 10000, ty: 10000 }, small, view)
     expect(far.tx).toBe(400)
     expect(far.ty).toBe(300)
-    const back = panState(state, -10000, -10000, small, view)
-    expect(back.tx).toBe(-200)
-    expect(back.ty).toBe(-150)
+    const back = clampPan({ ...state, tx: -1000, ty: -1000 }, small, view)
+    expect(back.tx).toBe(0)
+    expect(back.ty).toBe(0)
   })
 
   it('fit 比例下不启用平移', () => {

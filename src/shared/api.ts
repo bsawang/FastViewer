@@ -56,6 +56,8 @@ export interface HostApi {
   createFolder(dirPath: string, name: string): Promise<FsResult>
   /** 监听当前浏览目录，传空字符串停止监听。 */
   watchDir(dirPath: string): Promise<{ ok: boolean }>
+  /** 只读文件头解析图片尺寸，用于按比例筛选；无法解析的项不出现在结果里。 */
+  imageSize(paths: string[]): Promise<Array<{ path: string; width: number; height: number }>>
   onDirChanged(cb: (dirPath: string) => void): void
   onOpenPath(cb: (path: string) => void): void
   onConfigReset(cb: (kind: ResetKind) => void): void

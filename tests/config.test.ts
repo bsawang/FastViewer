@@ -140,6 +140,18 @@ describe('ConfigStore', () => {
     expect(JSON.parse(readFileSync(file, 'utf8')).splitRatio).toBe(0.8)
   })
 
+  it('thumbFit 只接受 cover / contain，默认填充', () => {
+    expect(CONFIG_DEFAULTS.thumbFit).toBe('cover')
+    expect(sanitizeConfig({ version: 1, thumbFit: 'contain' }).thumbFit).toBe('contain')
+    expect(sanitizeConfig({ version: 1, thumbFit: 'fill' }).thumbFit).toBe('cover')
+
+    const file = tempFile()
+    const store = new ConfigStore(file)
+    store.patch({ thumbFit: 'contain' })
+    expect(store.get().thumbFit).toBe('contain')
+    expect(JSON.parse(readFileSync(file, 'utf8')).thumbFit).toBe('contain')
+  })
+
   it('缩放两种滚轮方式，切换可加选上下键；滚轮冲突时改动项优先', () => {
     const file = tempFile()
     const store = new ConfigStore(file)
