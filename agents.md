@@ -20,6 +20,8 @@
 
 **三份全在 docs/**。根 README = 用户/部署侧说明; 开发侧一律放 docs/。
 
+内嵌作品附加信息（VDLM）规范与读取实现来自 git submodule `vendor/media-meta`（`src/web/vdl-meta.ts` 仅做通用字段表渲染）；详见 `docs/spec.md` §3.7 与根 README「作品附加信息」。
+
 调研产物（只读语料，非流程文档）：
 
 - `_research/技术路线调研报告.md` — 路线对比、图像/视频/运行时实测、web2app 内嵌方案

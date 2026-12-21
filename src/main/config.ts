@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
   CONFIG_DEFAULTS,
+  FAVORITES_MAX,
   GRID_COLUMNS_MAX,
   GRID_COLUMNS_MIN,
   INPUT_DEFAULTS,
@@ -42,6 +43,7 @@ function copy(config: AppConfig): AppConfig {
   return {
     ...config,
     sort: { ...config.sort },
+    favorites: [...config.favorites],
     viewerInput: { ...config.viewerInput },
     fullscreenInput: { ...config.fullscreenInput },
     window: config.window ? { ...config.window } : null,
@@ -62,6 +64,22 @@ function cleanFolder(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const checked = checkAbsolutePath(value)
   return checked.ok ? checked.path : null
+}
+
+/** 收藏夹只保留合法的盘符绝对路径，按 Windows 大小写不敏感去重并限制数量。 */
+function cleanFavorites(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const paths: string[] = []
+  for (const item of value) {
+    const path = cleanFolder(item)
+    if (!path) continue
+    const key = path.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    paths.push(path)
+  }
+  return paths.slice(-FAVORITES_MAX)
 }
 
 function cleanWindow(value: unknown): WindowPlacement | null {
@@ -96,6 +114,7 @@ export function sanitizeConfig(raw: unknown): AppConfig {
     thumbFit: isThumbFit(raw.thumbFit) ? raw.thumbFit : CONFIG_DEFAULTS.thumbFit,
     closeAction: isCloseAction(raw.closeAction) ? raw.closeAction : CONFIG_DEFAULTS.closeAction,
     theme: isThemeName(raw.theme) ? raw.theme : DEFAULT_THEME,
+    favorites: cleanFavorites(raw.favorites),
     viewerInput: cleanInput(raw.viewerInput),
     fullscreenInput: cleanInput(raw.fullscreenInput),
     window: cleanWindow(raw.window),
@@ -131,6 +150,7 @@ export class ConfigStore {
       thumbFit: patch.thumbFit === undefined ? current.thumbFit : patch.thumbFit,
       closeAction: patch.closeAction === undefined ? current.closeAction : patch.closeAction,
       theme: patch.theme === undefined ? current.theme : patch.theme,
+      favorites: patch.favorites === undefined ? current.favorites : patch.favorites,
       viewerInput:
         patch.viewerInput === undefined
           ? current.viewerInput

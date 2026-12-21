@@ -53,7 +53,7 @@ describe('查看器浮动样式', () => {
     expect(detail).toContain('right: 12px')
     expect(detail).toContain('bottom: 12px')
     expect(detail).toContain('width: 300px')
-    expect(detail).toContain('max-height: calc(100% - 24px)')
+    expect(detail).toContain('max-height: min(50vh, calc(100% - 24px))')
     expect(detail).toContain('overflow-y: auto')
     expect(detail).not.toMatch(/^\s*top:/m)
     expect(detail).toContain('backdrop-filter: blur')

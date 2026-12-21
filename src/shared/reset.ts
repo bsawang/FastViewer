@@ -22,6 +22,7 @@ export function resetPrefsPatch(): ConfigPatch {
     thumbFit: CONFIG_DEFAULTS.thumbFit,
     closeAction: CONFIG_DEFAULTS.closeAction,
     theme: CONFIG_DEFAULTS.theme,
+    favorites: [],
     viewerInput: { ...CONFIG_DEFAULTS.viewerInput },
     fullscreenInput: { ...CONFIG_DEFAULTS.fullscreenInput },
     window: null,

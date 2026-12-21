@@ -16,6 +16,19 @@
         <div id="browser" class="fv-browser">
           <header id="crumbs" class="fv-crumbs" hidden>
             <nav id="crumb-list" class="fv-crumb-list" aria-label="路径"></nav>
+            <div class="fv-fav">
+              <button
+                id="fav-button"
+                class="fv-crumb fv-fav-button"
+                type="button"
+                aria-haspopup="true"
+                aria-expanded="false"
+                title="收藏的文件夹"
+              >
+                收藏 ▾
+              </button>
+              <div id="fav-menu" class="fv-crumb-menu fv-fav-menu" hidden></div>
+            </div>
           </header>
           <div id="toolbar" class="fv-toolbar" hidden>
             <div class="fv-toolbar-group fv-toolbar-group--pop" role="group" aria-label="排序">
@@ -51,8 +64,25 @@
                 <button id="ratio-clear" class="fv-ratio-clear" type="button">清除筛选</button>
               </div>
             </div>
+            <div class="fv-toolbar-group fv-search" role="search">
+              <svg class="fv-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
+              <input
+                id="search-input"
+                class="fv-search-input"
+                type="text"
+                placeholder="搜索当前文件夹"
+                aria-label="按名称搜索当前文件夹"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button id="search-clear" class="fv-search-clear" type="button" title="清除搜索（Esc）" aria-label="清除搜索" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
           </div>
-          <div id="wall" class="fv-wall"></div>
+          <div id="wall" class="fv-wall">
+            <div id="wall-empty" class="fv-wall-empty" hidden></div>
+          </div>
           <button id="back-top" class="fv-back-top" type="button" title="返回顶部" aria-label="返回顶部" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 11.25 7.5-7.5 7.5 7.5M12 3.75v16.5" /></svg>
           </button>
@@ -98,6 +128,26 @@
               >
                 播放
               </button>
+              <div class="fv-video-zoom" role="group" aria-label="视频缩放">
+                <button
+                  id="video-zoom-fit"
+                  class="fv-video-button"
+                  type="button"
+                  title="自适应"
+                  aria-pressed="true"
+                >
+                  自适应
+                </button>
+                <button
+                  id="video-zoom-actual"
+                  class="fv-video-button"
+                  type="button"
+                  title="实际大小 1:1"
+                  aria-pressed="false"
+                >
+                  1:1
+                </button>
+              </div>
               <span id="video-time" class="fv-video-time">0:00 / 0:00</span>
               <div
                 id="video-track"
@@ -159,15 +209,26 @@
           <aside id="viewer-detail" class="fv-viewer-detail" hidden>
             <header class="fv-detail-head">
               <span>详细信息</span>
-              <button
-                id="detail-close"
-                class="fv-viewer-button"
-                type="button"
-                title="隐藏详情（I）"
-                aria-label="隐藏详情"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6l12 12" /></svg>
-              </button>
+              <div class="fv-detail-actions">
+                <button
+                  id="detail-minimize"
+                  class="fv-viewer-button"
+                  type="button"
+                  title="最小化为 mini 信息条"
+                  aria-label="最小化详情"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+                </button>
+                <button
+                  id="detail-close"
+                  class="fv-viewer-button"
+                  type="button"
+                  title="隐藏详情（I）"
+                  aria-label="隐藏详情"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
             </header>
             <dl class="fv-detail-list">
               <div><dt>文件名</dt><dd id="detail-name"></dd></div>
@@ -181,6 +242,7 @@
             </dl>
             <div id="detail-exif" class="fv-detail-list fv-detail-extra" hidden></div>
             <div id="detail-stream" class="fv-detail-list fv-detail-extra" hidden></div>
+            <div id="detail-work" class="fv-detail-list fv-detail-extra" hidden></div>
           </aside>
           <aside id="viewer-mini" class="fv-mini" hidden>
             <div id="viewer-mini-body" class="fv-mini-body"></div>
@@ -225,15 +287,26 @@
           <aside id="fs-detail" class="fv-fs-detail" hidden>
             <header class="fv-fs-detail-head">
               <span>详细信息</span>
-              <button
-                id="fs-detail-close"
-                class="fv-fs-detail-close"
-                type="button"
-                title="隐藏详情（I）"
-                aria-label="隐藏详情"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6l12 12" /></svg>
-              </button>
+              <div class="fv-fs-detail-actions">
+                <button
+                  id="fs-detail-minimize"
+                  class="fv-fs-detail-close"
+                  type="button"
+                  title="最小化为 mini 信息条"
+                  aria-label="最小化详情"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+                </button>
+                <button
+                  id="fs-detail-close"
+                  class="fv-fs-detail-close"
+                  type="button"
+                  title="隐藏详情（I）"
+                  aria-label="隐藏详情"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6l12 12" /></svg>
+                </button>
+              </div>
             </header>
             <dl class="fv-fs-detail-list">
               <div><dt>文件名</dt><dd id="fs-name"></dd></div>
@@ -244,6 +317,7 @@
               <div><dt>修改时间</dt><dd id="fs-time"></dd></div>
             </dl>
             <div id="fs-exif" class="fv-fs-detail-list fv-fs-detail-extra" hidden></div>
+            <div id="fs-work" class="fv-fs-detail-list fv-fs-detail-extra" hidden></div>
           </aside>
           <aside id="fs-mini" class="fv-mini fv-fs-mini" hidden>
             <div id="fs-mini-body" class="fv-mini-body"></div>

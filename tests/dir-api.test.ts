@@ -137,4 +137,15 @@ describe('GET /api/dir', () => {
     expect(files.map((entry) => entry.name)).toEqual(['two.mp4', 'one.jpg'])
     expect(files[0]?.size).toBe(22)
   })
+
+  it('q 参数按名称过滤，total 为过滤后条数', async () => {
+    const reply = await get(server.port, dirUrl({ path: mediaDir, q: 'ONE' }), {
+      cookie: `fv=${TOKEN}`,
+    })
+
+    expect(reply.status).toBe(200)
+    const body = JSON.parse(reply.body) as DirResponse
+    expect(body.total).toBe(1)
+    expect(body.entries.map((entry) => entry.name)).toEqual(['one.jpg'])
+  })
 })

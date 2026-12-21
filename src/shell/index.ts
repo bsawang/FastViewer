@@ -28,12 +28,24 @@ document.querySelector('#btn-min')?.addEventListener('click', () => api.window('
 document.querySelector('#btn-max')?.addEventListener('click', () => api.window('toggle-maximize'))
 document.querySelector('#btn-close')?.addEventListener('click', () => api.window('close'))
 
+/** 上一次收到窗口状态回调的时间：用于避免与系统原生标题栏双击重复切换。 */
+let lastWindowStateAt = 0
+
 api.onWindowState(({ maximized, fullscreen }) => {
+  lastWindowStateAt = performance.now()
   document.body.classList.toggle('maximized', maximized)
   document.body.classList.toggle('fullscreen', fullscreen)
   const max = document.querySelector('#btn-max')
   max?.setAttribute('title', maximized ? '还原' : '最大化')
   max?.setAttribute('aria-label', maximized ? '还原' : '最大化')
+})
+
+// 标题栏空白区双击 = 最大化 / 还原（系统已原生处理时不重复切换）
+document.querySelector('#bar')?.addEventListener('dblclick', (event) => {
+  const target = event.target
+  if (target instanceof Element && target.closest('#controls')) return
+  if (performance.now() - lastWindowStateAt < 400) return
+  api.window('toggle-maximize')
 })
 
 api.onImmersive((on) => {

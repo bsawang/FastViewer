@@ -1,7 +1,8 @@
 import type { MediaItem } from './media-seq'
 import { wrapIndex } from './media-seq'
-import { renderDetailRows } from './detail-rows'
+import { renderDetailGroups, renderDetailRows } from './detail-rows'
 import { extractExif, exifRows } from './exif'
+import { readVdlMeta, vdlGroups } from './vdl-meta'
 import { HttpRangeReader } from './file-reader'
 import { extensionLabel, formatPixels } from './media-info'
 import { formatBytes } from './viewer'
@@ -20,12 +21,14 @@ interface FullscreenElements {
   zoomFit: HTMLButtonElement
   zoomActual: HTMLButtonElement
   detail: HTMLElement
+  detailMinimize: HTMLButtonElement
   detailClose: HTMLButtonElement
   detailName: HTMLElement
   detailFormat: HTMLElement
   detailDim: HTMLElement
   detailPixels: HTMLElement
   detailExif: HTMLElement
+  detailWork: HTMLElement
   detailSize: HTMLElement
   detailTime: HTMLElement
   mini: HTMLElement
@@ -78,6 +81,7 @@ export class FullscreenLayer {
     this.el.next.addEventListener('click', () => this.next())
     this.el.zoomFit.addEventListener('click', () => this.zoomFitNow())
     this.el.zoomActual.addEventListener('click', () => this.zoomActualNow())
+    this.el.detailMinimize.addEventListener('click', () => this.minimizeDetail())
     this.el.detailClose.addEventListener('click', () => this.setDetailOpen(false))
     this.el.info.addEventListener('click', () => this.toggleMini())
     this.el.mini.addEventListener('click', () => this.expandDetail())
@@ -144,6 +148,11 @@ export class FullscreenLayer {
   private toggleMini(): void {
     if (!this.isOpen()) return
     this.applyPanels(false, !this.miniOpen)
+  }
+
+  private minimizeDetail(): void {
+    if (!this.isOpen()) return
+    this.applyPanels(false, true)
   }
 
   private expandDetail(): void {
@@ -234,6 +243,7 @@ export class FullscreenLayer {
     this.miniData = {}
     this.refreshMini()
     renderDetailRows(this.el.detailExif, [])
+    renderDetailRows(this.el.detailWork, [])
     void this.loadExif(item, ++this.metaToken)
     this.updateCounter()
     this.el.image.onload = () => {
@@ -266,12 +276,20 @@ export class FullscreenLayer {
   }
 
   private async loadExif(item: MediaItem, token: number): Promise<void> {
+    const reader = new HttpRangeReader(item.path, item.size)
     try {
-      const exif = await extractExif(new HttpRangeReader(item.path, item.size))
+      const exif = await extractExif(reader)
       if (token !== this.metaToken || !exif) return
       renderDetailRows(this.el.detailExif, exifRows(exif), 'EXIF 信息')
     } catch {
       // 元数据解析失败不影响预览
+    }
+    try {
+      const info = await readVdlMeta(reader)
+      if (token !== this.metaToken || !info) return
+      renderDetailGroups(this.el.detailWork, vdlGroups(info), Number.POSITIVE_INFINITY)
+    } catch {
+      // 附加信息解析失败不影响预览
     }
   }
 

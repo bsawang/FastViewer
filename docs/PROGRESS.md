@@ -16,6 +16,9 @@
 | 10 | ✅ | M1.2✅ M1.4✅ M4.2✅ | prd §M1/§M4 · 自绘下拉/暖色皮肤/自定义快速访问/文件夹图标/5px 高亮 · 已归档 |
 | 11 | ✅ | M1.5✅ M5.3✅ | prd §M1/§M5 · 文件参数定位 + 安装包与文件关联 · 已归档 |
 | 12 | ✅ | M5.4✅ | prd §M5 · 设置面板文件关联 · 已归档 |
+| 13 | ✅ | M5.3✅ M5.4✅ | prd §M5 · 18 格式独立 ProgID 与文件类型图标 · 已归档 |
+| 14 | ✅ | M1.2✅ M1.3✅ M5.1✅ | prd §M1/§M2/§M5 · 列数控件/详情 mini/EXIF/字体 · 已归档 |
+| 15 | ✅ | M1.7✅ | prd §M1 · 当前文件夹名称搜索 · 已归档 |
 
 ## 批次 1 ✅（已归档）
 
@@ -394,3 +397,36 @@
 | F2 | 验收 ↔ 证据 ↔ 测试逐条对齐：M1.3（列数 2–10 钳制、按列数计算图块尺寸、窄窗口收敛、锚点保持）；M5.1（`gridColumns` 持久化与越界钳制）；M1.2（文件名孤字消除、卡片动画）。全量 37 files / 317 passed。2026-11-08 |
 | F3 | 代码结构 ↔ spec 详细设计：`grid-math.ts`、`grid.ts`、`app.ts` 列数链路与 §2.3/M1.3 一致；`shared/config.ts`、`main/config.ts`、`reset.ts` 与 §2.6/M5.1 一致；`exif.ts`/`video-meta.ts`/`file-reader.ts` 与详情面板渲染链路一致。无未回填偏差。2026-11-08 |
 | 收尾复验 | `npm run typecheck` 无输出；`npm test` 37 files / 317 passed；`npm run build` 通过；安装包已重建并覆盖安装（2026-11-08）。 |
+
+## 批次 15 ✅（已归档 · 需求变更）
+
+| 标签 | 内容 |
+|---|---|
+| 覆盖 | prd §M1 / spec §M1.1（接口增补 `q`）、§M1.7（新增） |
+| 依赖序 | M1.1 → M1.7 |
+| 档位 | 标准档（新增 M1.7 名称搜索；模块边界不变） |
+| 需求 | 图墙按名称搜索当前文件夹：子串匹配、忽略大小写；用户明确不做递归搜索子目录，也不做拼音匹配 |
+| RED | —（先实现后补断言，`q` 相关 5 项索引测试 + 1 项接口测试随 GREEN 同批通过） |
+| GREEN | `npx vitest run tests/dir-index.test.ts tests/dir-api.test.ts` → `Test Files 2 passed (2) / Tests 33 passed (33)`；`npm test` → `Test Files 41 passed (41) / Tests 369 passed (369)`；`npm run typecheck` → 无输出；`npm run build` → `Done in 107ms`（2026-12-19）。安装 0.1.7 后 CDP E2E（`E:\work\ai\FastViewer\docs`，3 项媒体）：输入 `logo` → `total=2`、图块 `fvlogo.png` / `logor.png`、无“返回上级”、查看器切到 `fvlogo.png`；输入 `zzzz` → `total=0`、空态“没有名称包含「zzzz」的文件”；清空 → `total=3`、返回上级恢复、清除按钮隐藏；Ctrl+F 聚焦 `#search-input`；点面包屑回“此电脑” → `path=''`、输入清空且禁用、`total=15` |
+| 回写 | `src/main/dir-index.ts`：`DirQuery.q` + `normalizeQuery` 归一（trim / 小写 / 截断 100 字符）+ `get()` 在排序分页前过滤 records，`total` 为过滤后条数；`src/main/server.ts` 透传 `q`；`src/web/index.html` 工具栏右侧搜索框（放大镜 + 清除按钮）与 `#wall-empty` 空态；`src/web/app.ts` 新增 `searchQuery` 会话态、200 ms 防抖 `commitSearch`、`clearSearchNow`、`resetSearch`（切目录清空）、`applySearchControls`（此电脑禁用）、`listUpEntry`（搜索态隐藏返回上级）、Ctrl+F 聚焦、输入法组合期跳过、`fetchPage` 带 `q`、`refreshDir` 同步；`src/web/app.css` 搜索框与空态样式。影响：spec §M1.1 接口与 M1.7 已同步，prd §M1 与 §4 已同步 |
+| 待定 | —（运行 E2E 已在安装 0.1.7 后补齐） |
+| F2 | 验收 ↔ 证据 ↔ 测试逐条对齐：M1.7（子串/大小写 `ONE`→`one.jpg`、空白词等价不过滤、过滤后分页 total 一致、与 mtime 排序组合；接口 `q` 过滤 total=1）。全量 41 files / 369 passed。2026-12-19 |
+| F3 | 代码结构 ↔ spec 详细设计：`dir-index.ts` 过滤位置（缓存后、排序前）、`server.ts` 参数透传、`app.ts` 搜索态与 `listUpEntry`/`displayTotal` 口径、`index.html` 控件位置、`app.css` 样式——与 spec §M1.1/§M1.7 一致，无未回填偏差。2026-12-19 |
+| 收尾复验 | `npm run typecheck` 无输出；`npm test` 41 files / 369 passed；`npm run build` 通过（2026-12-19）。 |
+
+## 批次 16 ✅（当前 · 需求变更）
+
+| 标签 | 内容 |
+|---|---|
+| 覆盖 | prd §M1/§M2/§M4 / spec §M4.1、M4.2、M1.2、M2.1 |
+| 依赖序 | M4.1（窗口不透明 + 双击）→ M1.2（图块名缩写）→ M2.1（预览区文件名换行、详情态保持） |
+| 档位 | 标准档（四处界面/交互修订，模块边界不变） |
+| 需求 | ①标题栏双击最大化、拖动停靠吸附（必要时可放弃自绘圆角）②图墙文件名过长缩写为「前缀…扩展名」，除扩展名外 ≤40 字 ③预览区文件名换行完整显示 ④详情面板展开状态切换对象时保持 |
+| RED | `npx vitest run tests/tile-name.test.ts` → `Cannot find module '../src/web/tile-name'`（模块未建，2026-12-21） |
+| GREEN | `npx vitest run tests/tile-name.test.ts` → `Tests 5 passed (5)`；`npm test` → `Test Files 42 passed (42) / Tests 376 passed (376)`；`npm run typecheck` → 无输出；`npm run build` → `Done in 44ms`（2026-12-21）。打包 `FastViewer-0.1.8.exe` / `.zip` 并覆盖安装。安装版 CDP E2E（夹具 3+2 张图，含 64/76 字长名）：图块名 45 字 → `图块缩略显示测试_…ABCDEFGHIJKLMNOPQRST….png`、`title` 为完整 64 字；预览区 `#viewer-name` 显示 76 字全名、`white-space:normal` / `text-overflow:clip`、高度 38 px（2 行），无省略号；详情展开时点其它图块仍展开（非 mini 卡），收起后切图仍收起，切到 mini 卡后切图仍为 mini 卡。窗口实测：`WS_EX_LAYERED` 为 false、`WS_THICKFRAME`/`WS_MAXIMIZEBOX` 为 true；真实鼠标双击标题栏 `showCmd` 1→3→1→3 交替；`WM_NCLBUTTONDBLCLK(HTCAPTION)` 3 次 3→1→3→1；壳页记录到 drag 区 `pointerdown/dblclick` 计数为 0（输入由系统原生处理，JS dblclick 仅兜底） |
+| 回写 | `src/main/window.ts`：去掉 `transparent: true` / `backgroundColor:'#00000000'`，改 `backgroundColor:'#0b0b0f'`（分层窗口导致 Aero 吸附与标题栏双击失效），圆角交系统；`src/shell/index.ts`：`#bar` 空白区 `dblclick` → `toggle-maximize`，用最近一次窗口状态回调做 400 ms 去重；`src/shell/style.css`：`body` 背景改 `--fv-bg`、去掉 `#bar`/`#stage`/沉浸态的 `--r-window` 圆角与最大化归零规则；`src/shared/tokens.css` 删 `--r-window`；新增 `src/web/tile-name.ts`（`tileDisplayName(name, limit=40)`：除最后一个点后的扩展名外截断 + `…`）；`src/web/grid.ts` 图块名走 `tileDisplayName`、`title` 仍为全名；`src/web/app.css` `.fv-viewer-name/.fv-fs-name` 去掉 `nowrap`/`ellipsis`，改 `white-space:normal; word-break:break-all; text-wrap:balance`；`src/web/viewer.ts` `open()` 改为「实例已有序列时沿用内部 detailOpen/miniOpen，仅首次打开采用传入值」并修正原先把 `detailOpen` 传进 mini 槽位的写法。影响：spec §M4.1/§M4.2/§M1.2/§M2.1 与 prd §M1/§M2/§M4/§4 已同步 |
+| 待定 | 拖动贴边吸附未能在自动化里复现（合成鼠标拖拽对记事本同样不触发 Windows 吸附，属测试手段限制），需用户手动确认 |
+| F2 | 验收 ↔ 证据 ↔ 测试逐条对齐：M4.1（`shell-layout.test.ts` 断言 `#bar` 双击接线、`window.ts` 无 `transparent: true`、壳页样式无 `--r-window`；安装版实测非分层窗口 + 真实鼠标双击 1↔3 + `WM_NCLBUTTONDBLCLK` 抖定）；M1.2（`tile-name.test.ts` 5 项：短名原样 / 超长截断保留扩展名且名字部分恰 40 字 / 仅扩展名超长不缩写 / 无扩展名 / 点开头隐藏文件；CDP 实测 `title` 为全名）；M2.1（CDP 实测 76 字全名 2 行无省略；详情/mini 卡状态跨切换保持；`viewer-layout.test.ts` 与全量回归无回退）。全量 42 files / 376 passed。2026-12-21 |
+| F3 | 代码结构 ↔ spec 详细设计：`window.ts` 窗口选项、`shell/index.ts` 双击去重、`shell/style.css` 去圆角、`tokens.css` 令牌清单、`tile-name.ts` → `grid.ts` 命名链路、`viewer.ts` 面板状态沿用——与 spec §M4.1/§M4.2/§M1.2/§M2.1 一致，无未回填偏差。2026-12-21 |
+| 收尾复验 | `npm run typecheck` 无输出；`npm test` 42 files / 376 passed；`npm run build` 通过；`release/FastViewer-0.1.8.exe` + `.zip` 已产出（2026-12-21）。 |
+| 补丁 | 预览区文件名去掉 `text-wrap: balance`（保留 `word-break: break-all`），按容器宽度自然换行，不再强制两行等宽；`src/web/app.css` `.fv-viewer-name/.fv-fs-name` 与 spec §M2.1 同步（2026-12-21） |

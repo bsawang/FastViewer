@@ -261,6 +261,14 @@ docs/            # prd / spec / PROGRESS
 | vitest 5 | 与 esbuild/TS 7 配合零额外配置；内置 expect 足够 | jest（ESM + TS 转译配置成本高） |
 | `asar:false` + zip + NSIS | webview preload 不接受 asar 内路径；zip 保留免安装解压即用；文件关联只能由安装器写入注册表，NSIS 同时负责安装/卸载清理 | 仅 zip（无法注册系统文件关联）；运行时自写注册表（路径随解压位置漂移、需自备卸载清理） |
 
+### 3.7 内嵌作品附加信息（VDLM）
+
+- 通用规范来自 media-meta（git submodule `vendor/media-meta`，https://github.com/bsawang/media-meta）；内容页只调用 `readMetaFromRange(source)` 读取信封、`normalizeFields(data)` 清洗字段表，不识别任何采集端 schema。
+- `src/web/vdl-meta.ts`：把 `RangeSource` 交给 media-meta 按需定位私有块（JPEG APP15 / PNG `vdLm` / WebP `VDLM` chunk / ISOBMFF 顶层 `uuid` box），按字段表 `group` 分组，`type=datetime` 做本地化，其余按文本或列表拼接。
+- 展示位置：普通查看器详情栏 `#detail-work`（图片与视频）、全屏图片详情栏 `#fs-work`，位于 EXIF / 视频流信息之后；无 VDLM 或字段表为空时隐藏。附加信息单列纵向展示，不截断文本，超长值在值区域内部滚动（最大高度 160px）；详情面板整体最大高度为半屏（`min(50vh, 可用高度)`）。
+- 读取在 `viewer.ts` 的 `loadMeta`、`fullscreen.ts` 的详情加载中异步触发；读取失败静默忽略，不影响预览。
+- MP3 / M4A / AAC / TS 等当前不上图墙的类型不展示附加信息。
+
 ## 4. 功能需求
 
 **子需求状态索引（progress 独占更新，spec 只填初始全 ⬜）：**
@@ -276,6 +284,7 @@ docs/            # prd / spec / PROGRESS
 | M1.4 | M1 | 面包屑与目录导航 | ✅ |
 | M1.5 | M1 | 打开与切换文件夹 | ✅ |
 | M1.6 | M1 | 盘符列表（此电脑） | ✅ |
+| M1.7 | M1 | 名称搜索（当前文件夹） | ✅ |
 | M2.1 | M2 | 常驻查看器布局与详情浮窗 | ✅ |
 | M2.2 | M2 | 图片加载、预载与错误态 | ✅ |
 | M2.3 | M2 | 自由缩放与平移 | ✅ |
@@ -309,6 +318,8 @@ flowchart TD
     M1.2 --> M1.6
     M1.6 --> M1.4
     M1.6 --> M1.5
+    M1.1 --> M1.7
+    M1.2 --> M1.7
     M1.2 --> M2.1
     M1.1 --> M2.2
     M2.1 --> M2.2
@@ -346,7 +357,7 @@ flowchart TD
 
 #### M4.1 自绘标题栏与窗口控制 ✅
 
-- **验收**：`npm run dev` 启动后窗口无系统标题文字/图标但保留原生边框；标题栏内容只有应用名 `FastViewer` 与最小化/最大化/关闭按钮，**不显示当前路径或文件夹名**；内容区自上而下为标题栏 +（图墙 | 分隔条 | 常驻查看器），标题栏高 46 px；用 EnumWindows 探针记录窗口 rect，拖动标题栏 100 px 后实测位移 100±2 px；点最大化按钮后主进程日志 `maximized=true` 且按钮图标变为“还原”，再点还原；双击拖拽区可在最大化/还原间切换；内容页请求沉浸态时 `#bar` 隐藏、webview 上移铺满且窗口外框 rect 不变，退出沉浸后恢复。
+- **验收**：`npm run dev` 启动后窗口无系统标题文字/图标但保留原生边框；标题栏内容只有应用名 `FastViewer` 与最小化/最大化/关闭按钮，**不显示当前路径或文件夹名**；内容区自上而下为标题栏 +（图墙 | 分隔条 | 常驻查看器），标题栏高 46 px；用 EnumWindows 探针记录窗口 rect，拖动标题栏 100 px 后实测位移 100±2 px；点最大化按钮后主进程日志 `maximized=true` 且按钮图标变为“还原”，再点还原；**双击标题栏空白区在最大化/还原间切换**；**把标题栏拖到屏幕顶端后松开 → 窗口被系统吸附为最大化，拖到左右边缘 → 吸附为半屏**；内容页请求沉浸态时 `#bar` 隐藏、webview 上移铺满且窗口外框 rect 不变，退出沉浸后恢复。
 - **依赖**：无
 
 详细设计：
@@ -354,21 +365,21 @@ flowchart TD
 - 数据流：`main` 创建 BrowserWindow（`titleBarStyle:'hidden'`, `autoHideMenuBar:true`）→ 加载 `dist/shell/index.html` → 壳页 preload 暴露 `fvShell` → 点击按钮 `ipcRenderer.send('shell:window', action)` → 主进程执行 → `win` 的 `maximize/unmaximize/enter-full-screen/leave-full-screen` 事件回推 `shell:window-state` → 壳页切换图标；guest 发送 `setImmersive(on)` → 主进程转发 `shell:immersive` → 壳页给 `#shell` 加/去 `.is-immersive`。
 - 接口：`fvShell.window('minimize'|'toggle-maximize'|'close')`；事件 `shell:window-state`（`{maximized, fullscreen}`）、`shell:immersive`（`boolean`）。**不再有** `shell:title` / 标题栏路径文本。
 - 数据结构：`WindowState { maximized: boolean; fullscreen: boolean }`；`immersive: boolean`（壳页本地状态，不持久化）。
-- 算法与规则：bar 高 46 px，只含应用名与窗口按钮；`#bar{-webkit-app-region:drag}`、所有按钮/可点元素 `no-drag`；最小尺寸 720×480；初始尺寸 = 主屏工作区 80%，上限 1280×860（web2app 实测：写死尺寸在 1440×900 上等于全屏）；`win.maximize()/unmaximize()` 直接用系统 API，**不做** workArea 自算；`.is-immersive #bar{display:none}` 且 webview 容器 `top:0`，立即布局、不加过渡（避免 webview 反复重排）；`#bar` 可见性 = `!immersive && !windowState.fullscreen`；系统窗口标题仍由 M1.5 的 `setFolderTitle` 独立更新（任务栏/Alt-Tab），标题栏 UI 不读该值。
-- 错误与边界：窗口已销毁时 IPC 直接 return；最大化状态下忽略最大化图标切换；最大化时拖动标题栏的“还原并拖动”交给系统；沉浸态下来自系统的最小化/最大化操作照常；guest 销毁或壳页重载 → 壳页重置 `immersive=false`；窗口圆角见 M4.2（Win10 由透明窗口 + CSS 圆角实现）。
-- 测试要点：`tests/window-state.test.ts` 覆盖状态合并；E2E 用 CDP + `_research/webprobe` 的 EnumWindows 探针测位移与沉浸前后 rect 不变。
+- 算法与规则：bar 高 46 px，只含应用名与窗口按钮；`#bar{-webkit-app-region:drag}`、所有按钮/可点元素 `no-drag`；**`#bar` 空白区 `dblclick` → `shell:window: toggle-maximize`**（用最近一次窗口状态回调时间做 400 ms 去重，系统已原生处理时不重复切换）；最小尺寸 720×480；初始尺寸 = 主屏工作区 80%，上限 1280×860（web2app 实测：写死尺寸在 1440×900 上等于全屏）；`win.maximize()/unmaximize()` 直接用系统 API，**不做** workArea 自算；窗口**不使用 `transparent`**（分层窗口会让 Windows 的 Aero 吸附与双击标题栏失效），保持默认 `resizable`，拖拽停靠/吸附交给系统；`.is-immersive #bar{display:none}` 且 webview 容器 `top:0`，立即布局、不加过渡（避免 webview 反复重排）；`#bar` 可见性 = `!immersive && !windowState.fullscreen`；系统窗口标题仍由 M1.5 的 `setFolderTitle` 独立更新（任务栏/Alt-Tab），标题栏 UI 不读该值。
+- 错误与边界：窗口已销毁时 IPC 直接 return；最大化状态下忽略最大化图标切换；最大化时拖动标题栏的“还原并拖动”交给系统；沉浸态下来自系统的最小化/最大化操作照常；guest 销毁或壳页重载 → 壳页重置 `immersive=false`；**窗口圆角由系统绘制（Windows 11 无边框窗口自动圆角），壳页不再自绘 `--r-window` 圆角、不再用透明窗口模拟圆角**，详见 M4.2。
+- 测试要点：`tests/window-state.test.ts` 覆盖状态合并；`tests/shell-layout.test.ts` 断言壳页 `#bar` 双击接线 `toggle-maximize`、`main/window.ts` 不再 `transparent: true`、壳页样式不出现 `--r-window`；E2E 用 CDP + `_research/webprobe` 的 EnumWindows 探针测位移与沉浸前后 rect 不变。
 
 #### M4.2 视觉规范与动效✅
 
-- **验收**：CSS 变量表提供 5 套皮肤（`midnight` 深空蓝默认 / `obsidian` 曜石黑 / `moss` 墨绿 / `ember` 琥珀暖色深色 / `dawn` 晨雾浅色），每套定义背景、面板、浮层、正文、次要文字、强调色、描边与底衬变量；标题栏右上角为**自绘主题下拉控件**（触发按钮 + `role="listbox"` 菜单，DOM 中不存在原生 `<select>`），点击展开 5 个带色卡的选项，再点触发按钮或点击外部关闭；键盘 ↑/↓ 移动高亮、Home/End 跳首尾、Enter/空格选定、Esc 关闭；选定后壳页与内容页**同时即时**换色、触发按钮文案更新，重启后保持；默认深空蓝背景 `#0b0b0f`、面板 `#15151b`、浮层 `#1d1d25`、正文 `#e6e6ea`、次要文字 `#a9a9b3`、强调 `#4c8bf5`；琥珀暖色皮肤背景 `#14100d`、面板 `#1d1815`、浮层 `#27201b`、正文 `#f1e7dd`、次要文字 `#b6a596`、强调 `#f0a35e`；浅色皮肤下正文与背景对比度 ≥ 6:1；窗口四角圆角 12 px（最大化与沉浸态为 0）；**控件**图标统一为 Heroicons 24 px outline 线性风格，**图墙文件夹**使用自绘填充式图标（非 Heroicons）；`prefers-reduced-motion: reduce` 下所有过渡为 0；打包版按 F12 / Ctrl+Shift+I 无反应；右键图片/空白无菜单。
+- **验收**：CSS 变量表提供 5 套皮肤（`midnight` 深空蓝默认 / `obsidian` 曜石黑 / `moss` 墨绿 / `ember` 琥珀暖色深色 / `dawn` 晨雾浅色），每套定义背景、面板、浮层、正文、次要文字、强调色、描边与底衬变量；标题栏右上角为**自绘主题下拉控件**（触发按钮 + `role="listbox"` 菜单，DOM 中不存在原生 `<select>`），点击展开 5 个带色卡的选项，再点触发按钮或点击外部关闭；键盘 ↑/↓ 移动高亮、Home/End 跳首尾、Enter/空格选定、Esc 关闭；选定后壳页与内容页**同时即时**换色、触发按钮文案更新，重启后保持；默认深空蓝背景 `#0b0b0f`、面板 `#15151b`、浮层 `#1d1d25`、正文 `#e6e6ea`、次要文字 `#a9a9b3`、强调 `#4c8bf5`；琥珀暖色皮肤背景 `#14100d`、面板 `#1d1815`、浮层 `#27201b`、正文 `#f1e7dd`、次要文字 `#b6a596`、强调 `#f0a35e`；浅色皮肤下正文与背景对比度 ≥ 6:1；**窗口四角由系统绘制**（Windows 11 对无边框窗口自动圆角，最大化与沉浸态自动贴合屏幕边缘），应用不透明、不自绘圆角；**控件**图标统一为 Heroicons 24 px outline 线性风格，**图墙文件夹**使用自绘填充式图标（非 Heroicons）；`prefers-reduced-motion: reduce` 下所有过渡为 0；打包版按 F12 / Ctrl+Shift+I 无反应；右键图片/空白无菜单。
 - **依赖**：M4.1
 
 详细设计：
 
 - 数据流：`src/shared/tokens.css` → 构建时复制到 `dist/shell/` 与 `dist/web/` → 两端 `:root` 基础变量 + `[data-theme="<id>"]` 覆盖生效；`data-theme` 由壳页自绘下拉经 `shell:set-theme` 写入 `config.theme`，主进程向壳页广播 `shell:theme`、向 guest 广播 `fv:theme`，两端同步更新 `<html data-theme>`。
 - 接口：`fvShell.getTheme(): Promise<ThemeName>`、`fvShell.setTheme(name): Promise<void>`、`fvShell.onTheme(cb)`；guest 经 `fvHost.getConfig().theme` 初始化并监听 `onTheme`；`GET /api/drives` 的 `places` 供快速访问（M1.4）。
-- 数据结构：`ThemeName = 'midnight' | 'obsidian' | 'moss' | 'ember' | 'dawn'`；令牌表——颜色 6 个 + 描边 `--fv-line`、弱描边 `--fv-line-soft`、底衬 `--fv-fill`/`--fv-fill-strong`、缩略图底 `--fv-thumb-bg`、图片名底板 `--fv-name-bg`、浮层遮罩 `--fv-scrim`、阴影 `--fv-shadow`；圆角 `--r-sm:8px / --r-md:12px / --r-window:12px`；间距 `4/8/12/16`、字号 `12/13.5/15/20`、字体栈 `-apple-system, "Segoe UI", "Microsoft YaHei", sans-serif`。
-- 算法与规则：窗口 `transparent: true` + 壳页 `#bar` 上圆角、内容区 `#stage` 下圆角并 `overflow:hidden` 裁切 webview，整个窗口呈现 12 px 圆角；`body.maximized` / `body.fullscreen` / `body.is-immersive` 下 `--r-window` 归 0；动画只用 `opacity` 与 `transform`（合成层）；查看器 160 ms、浮窗 140 ms、悬停 120 ms；`prefers-reduced-motion` 时统一 0 ms；加载态用骨架块 + 微光，错误态用居中面板；非输入区域 `user-select:none`、图片 `-webkit-user-drag:none`。主题下拉为壳页自绘：`#theme-picker` 内放触发按钮与 `#theme-menu[role="listbox"]`，选项 `[role="option"][data-theme]` 带双色色卡（底色 + 强调色）；按钮维护 `aria-expanded`，选项维护 `aria-selected`，打开时按钮 `aria-controls` 指向菜单；菜单绝对定位于标题栏下方、层级高于 webview 且 `no-drag`；点击触发按钮/外部 `pointerdown`/Esc 关闭并归还焦点，↑/↓/Home/End 移动高亮，Enter/空格提交；`applyTheme` 同步 `<html data-theme>`、按钮文案与选项选中态。
+- 数据结构：`ThemeName = 'midnight' | 'obsidian' | 'moss' | 'ember' | 'dawn'`；令牌表——颜色 6 个 + 描边 `--fv-line`、弱描边 `--fv-line-soft`、底衬 `--fv-fill`/`--fv-fill-strong`、缩略图底 `--fv-thumb-bg`、图片名底板 `--fv-name-bg`、浮层遮罩 `--fv-scrim`、阴影 `--fv-shadow`；圆角 `--r-sm:8px / --r-md:12px`（窗口圆角由系统绘制，不再有 `--r-window`）；间距 `4/8/12/16`、字号 `12/13.5/15/20`、字体栈 `-apple-system, "Segoe UI", "Microsoft YaHei", sans-serif`。
+- 算法与规则：窗口**不透明**（`transparent` 关闭、`backgroundColor: '#0b0b0f'`）、由系统绘制四角圆角，壳页 `#bar` 与 `#stage` 不再有自绘圆角，`body` 背景取 `--fv-bg` 作为首帧底色；动画只用 `opacity` 与 `transform`（合成层）；查看器 160 ms、浮窗 140 ms、悬停 120 ms；`prefers-reduced-motion` 时统一 0 ms；加载态用骨架块 + 微光，错误态用居中面板；非输入区域 `user-select:none`、图片 `-webkit-user-drag:none`。主题下拉为壳页自绘：`#theme-picker` 内放触发按钮与 `#theme-menu[role="listbox"]`，选项 `[role="option"][data-theme]` 带双色色卡（底色 + 强调色）；按钮维护 `aria-expanded`，选项维护 `aria-selected`，打开时按钮 `aria-controls` 指向菜单；菜单绝对定位于标题栏下方、层级高于 webview 且 `no-drag`；点击触发按钮/外部 `pointerdown`/Esc 关闭并归还焦点，↑/↓/Home/End 移动高亮，Enter/空格提交；`applyTheme` 同步 `<html data-theme>`、按钮文案与选项选中态。
 - 错误与边界：未知主题值 → 回退 `midnight`；主题切换只改 `<html data-theme>` 与 `color-scheme`，不重建 DOM；浅色皮肤下图片缩略图上的文件名浮层仍用深色底（保证压图可读）；Windows 高对比度模式不跟随（v1 只在应用内换肤）；系统缩放 125%/150% 下尺寸用 CSS px，由 Electron 自动缩放；主题菜单打开时切换窗口最大化/沉浸态 → 菜单随壳页布局保持可用，点击外部即收起。
 - 测试要点：视觉验收清单逐项截图比对（五套主题各一张、下拉展开一张、圆角与最大化各一张）；`tests/theme.test.ts` 校验主题 id 集合（5 套）、默认值、`tokens.css` 五套主题变量齐全、琥珀 `--fv-accent: #f0a35e`、晨雾 `color-scheme: light`；`tests/shell-theme.test.ts` 校验壳页无原生 `<select>`、存在 `role="listbox"` 菜单与 5 个选项；`tests/tile-style.test.ts` 校验 5 px 描边与文件夹图标 `fill: currentColor`；`tests/config.test.ts` 校验非法主题回退 `midnight`；CDP 用 `Emulation.setEmulatedMedia` 模拟 `prefers-reduced-motion` 断言过渡为 0。
 
@@ -415,7 +426,7 @@ flowchart TD
 - 接口：
 
 ```
-GET /api/dir?path=<abs>&sort=name|mtime|size&order=asc|desc&offset=0&limit=500
+GET /api/dir?path=<abs>&sort=name|mtime|size&order=asc|desc&offset=0&limit=500&q=<片段>
 200 {
   path: string, parent: string|null, total: number,
   offset: number, limit: number,
@@ -427,6 +438,8 @@ GET /api/dir?path=<abs>&sort=name|mtime|size&order=asc|desc&offset=0&limit=500
 }
 ```
 
+- `q`（可选）：名称片段过滤，先对小写化的文件名做子串匹配再排序，`total` 为过滤后的真实条数；空串或全空白等同于不传（见 M1.7）。
+
 - 数据结构：`DirIndexCache = Map<string, { dirMtimeMs, names: Array<{name,isDir,ext}>, stats: Map<name,{size,mtimeMs}> }>`，LRU 上限 20 个目录，TTL 10 s；`dirMtimeMs` 变化即失效。
 - 算法与规则：分类见 §2.2；排序见 §2.1；`limit ∈ [1,1000]` 默认 500；stat 并发上限 32（自建信号量）；`mtime/size` 排序需要全量 stat，首次完成后缓存。`parent` 由 `dirname(path)` 推导；盘符根目录（`C:\`）的父级为**空串 `''`**，内容页据此回到“此电脑”，`null` 保留给无父级场景（当前不出现）。
 - 错误与边界：路径不存在 → 404；存在但非目录 → 400 BAD_PATH；无权限或读取失败 → 500 IO_ERROR（message 区分“无权限/读取失败”）；readdir 后条目被删除 → 跳过该条，`total` 以本次 readdir 为准；文件名含中文/emoji/空格 → 原样 UTF-8 返回，URL 编码由调用方负责；空目录 → `total:0, entries:[]`。
@@ -434,7 +447,7 @@ GET /api/dir?path=<abs>&sort=name|mtime|size&order=asc|desc&offset=0&limit=500
 
 #### M1.2 图墙虚拟化与无限滚动 ✅
 
-- **验收**：用 2000 项夹具目录，滚动到底后页面已加载条目数 = `total`，且 CDP 断言 `document.querySelectorAll('.fv-tile').length < 300`；滚动过程中连续截图无整行空白；快速拖滚动条不出现错位图块；缩略图铺满正方形区域（`object-fit:cover`，宽高比不符时裁切而不是留黑边）；**文件名不限行数完整换行**，以半透明底衬压在图块底部、向上生长，图块尺寸固定（不随文件名行数变化）；超长文件名（如 80 字符）无省略号、无截断；排序键与列数控制在面包屑下方，图墙底部无工具条；查看器切图（←/→、滚轮、全屏浮层、点击图块）后当前图块高亮同步，**当前图块不在可见范围时图墙自动滚动使其所在行贴顶**，已在可见范围内不改变滚动位置；当前图块描边宽 5 px；文件夹图块使用自绘**填充式**文件夹图标（非 Heroicons、无描边），与控件线性图标区分。
+- **验收**：用 2000 项夹具目录，滚动到底后页面已加载条目数 = `total`，且 CDP 断言 `document.querySelectorAll('.fv-tile').length < 300`；滚动过程中连续截图无整行空白；快速拖滚动条不出现错位图块；缩略图铺满正方形区域（`object-fit:cover`，宽高比不符时裁切而不是留黑边）；**文件名以半透明底衬压在图块底部、向上生长，图块尺寸固定（不随文件名行数变化）**；**名字（不含扩展名）超过 40 字时缩写为「前 40 字…扩展名」，扩展名始终保留**，悬停 `title` 显示完整文件名；排序键与列数控制在面包屑下方，图墙底部无工具条；查看器切图（←/→、滚轮、全屏浮层、点击图块）后当前图块高亮同步，**当前图块不在可见范围时图墙自动滚动使其所在行贴顶**，已在可见范围内不改变滚动位置；当前图块描边宽 5 px；文件夹图块使用自绘**填充式**文件夹图标（非 Heroicons、无描边），与控件线性图标区分。
 - **依赖**：M1.1
 
 详细设计：
@@ -442,9 +455,9 @@ GET /api/dir?path=<abs>&sort=name|mtime|size&order=asc|desc&offset=0&limit=500
 - 数据流：`state{items, loaded, total, scrollTop, columns, cols, rowTops}` → `scroll`/`resize` 触发 rAF 调度 → 二分查找可见行 `[firstRow-2, lastRow+2]` → 复用/创建 tile 节点 → 当 `lastRow > loadedRows - 3` 且有更多 → `GET /api/dir?offset=loaded` 追加。
 - 接口：`Grid.mount(el, {onOpen, onLoadMore})`、`Grid.setEntries(entries, total, reset)`、`Grid.setColumns(count)`、`Grid.getColumns()`、`Grid.refreshLayout()`、`Grid.setCurrent(index)`（查看器当前项 → 图墙高亮，必要时联动滚动）。
 - 数据结构：`GridItem`（来自 §2.2 条目）；节点池 `Map<number, HTMLElement>`；已加载条目数组；`rowLayout {rowHeights:number[], rowTops:number[], totalH:number, tileSize:number}`（行高恒为 `S + 8`）。
-- 算法与规则：cols/图块尺寸/行高/总高见 §2.3；行高固定为 `S + 8`（卡片高 `S`），不依赖文件名行数；每次 `setEntries/setColumns/resize` 直接按固定行高重算 `rowTops` 前缀和，不做文本测量。定位层 `position:absolute; transform:translate3d(0,0,0)`，tile 用 `left/rowTops[row]` 绝对定位，高度恒为 `S`；`overscan=2` 行；滚动监听 `{passive:true}` + rAF 合并；tile 内 `<img decoding="async">`，**禁用 `loading="lazy"`**；离开视口的 tile 复用节点并清空 `src` 前先换 URL。媒体图块结构为单张 `S×S` 图（文件夹/盘符图标同样居中于正方形）；文件夹图标为**自绘填充式**路径（`fill: currentColor`、`stroke: none`，尺寸约 42% 图块宽、上限 96 px），不使用 Heroicons。文件名绝对定位压在图内底部、背景 `rgba(0,0,0,.55)`、`white-space:normal; word-break:break-all; text-wrap:balance`，**不限行数、向上生长、可覆盖图片，但不改变图块尺寸，并避免末行出现单字符**。当前查看项加 `.is-current` 高亮（5 px 强调色描边 + 外发光）；`setCurrent` 在目标行与可见区间无交集（`rowTops[row] + rowH <= scrollTop` 或 `rowTops[row] >= scrollTop + clientHeight`）时把 `scrollTop` 设为 `rowTops[row] - GRID_PADDING` 并立即重绘，部分可见或完全可见时都不动。排序键与正倒序切换位于面包屑下方控件行，变更后按新排序重新请求第 0 页并重建查看器序列；排序持久化见 M5.1。
+- 算法与规则：cols/图块尺寸/行高/总高见 §2.3；行高固定为 `S + 8`（卡片高 `S`），不依赖文件名行数；每次 `setEntries/setColumns/resize` 直接按固定行高重算 `rowTops` 前缀和，不做文本测量。定位层 `position:absolute; transform:translate3d(0,0,0)`，tile 用 `left/rowTops[row]` 绝对定位，高度恒为 `S`；`overscan=2` 行；滚动监听 `{passive:true}` + rAF 合并；tile 内 `<img decoding="async">`，**禁用 `loading="lazy"`**；离开视口的 tile 复用节点并清空 `src` 前先换 URL。媒体图块结构为单张 `S×S` 图（文件夹/盘符图标同样居中于正方形）；文件夹图标为**自绘填充式**路径（`fill: currentColor`、`stroke: none`，尺寸约 42% 图块宽、上限 96 px），不使用 Heroicons。文件名绝对定位压在图内底部、背景 `rgba(0,0,0,.55)`、`white-space:normal; word-break:break-all; text-wrap:balance`，**不限行数、向上生长、可覆盖图片，但不改变图块尺寸，并避免末行出现单字符**；显示文本由纯函数 `tileDisplayName(name, limit=40)` 生成——名字（最后一个 `.` 之后视为扩展名）不超过 40 字时原样返回，超过则截断为「前 40 字 + `…` + 扩展名」，无扩展名时只截断，`title` 保留原始完整文件名。当前查看项加 `.is-current` 高亮（5 px 强调色描边 + 外发光）；`setCurrent` 在目标行与可见区间无交集（`rowTops[row] + rowH <= scrollTop` 或 `rowTops[row] >= scrollTop + clientHeight`）时把 `scrollTop` 设为 `rowTops[row] - GRID_PADDING` 并立即重绘，部分可见或完全可见时都不动。排序键与正倒序切换位于面包屑下方控件行，变更后按新排序重新请求第 0 页并重建查看器序列；排序持久化见 M5.1。
 - 错误与边界：容器宽 0（初始化/隐藏）→ 用 `ResizeObserver` 延后布局；窗口缩放/分屏宽度变化 → 重算 cols/行高并保持“首个可见条目索引”不变；图片请求失败 → tile 显示占位图标 + 文件名；分页请求失败 → 图墙底部显示“加载失败，点击重试”（非工具条），不自动狂刷；快速滚动 → 只保留最新一次 layout，丢弃过期 rAF；不依赖文本测量，滚动与重排无折行计算开销。
-- 测试要点：`tests/grid-math.test.ts`（cols、固定行高、可见区间、锚点换算、边界 1 行/0 项）；E2E DOM 数量与加载数断言。
+- 测试要点：`tests/grid-math.test.ts`（cols、固定行高、可见区间、锚点换算、边界 1 行/0 项）；`tests/tile-name.test.ts`（短名原样、超长截断保留扩展名、仅扩展名超长不缩写、无扩展名、点开头隐藏文件）；E2E DOM 数量与加载数断言。
 
 #### M1.3 列数与图块自适应 ✅
 
@@ -511,6 +524,20 @@ GET /api/drives
 - 错误与边界：无任何盘符 → 空态“未找到可用磁盘”；盘符在点击前被拔出 → 提示并停留在列表；网络盘不出现（prd 非目标）；`/api/drives` 读取失败 → 500 `IO_ERROR`，内容页显示重试。
 - 测试要点：`tests/drives.test.ts`：CSV 解析（空卷名、网络盘、光驱）、回退扫描过滤、排序、label 生成。
 
+#### M1.7 名称搜索（当前文件夹） ✅
+
+- **验收**：在已有若干图片 / 视频 / 子文件夹的目录中，于工具栏右侧搜索框输入片段后，图墙只保留名称包含该片段的条目（文件夹与媒体一视同仁），输入 `ONE` 能命中 `one.jpg`（大小写不敏感）；输入过程中 400 ms 内完成过滤，排序键与比例筛选仍然生效；搜索态下不出现“返回上级”图块，图墙清空后回到顶部；清空搜索框、按 Esc 或点击清除按钮后恢复完整列表并保持原排序；打开另一个文件夹后搜索框自动清空；无匹配时图墙中央显示“没有名称包含「xxx」的文件”而不是空白；“此电脑”盘符列表中搜索框为禁用态；Ctrl+F 聚焦搜索框。
+- **依赖**：M1.1、M1.2
+
+详细设计：
+
+- 数据流：`input` 事件 → 200 ms 防抖 → `commitSearch()` → 更新 `searchQuery` → `openDir(currentPath, true)` → `GET /api/dir?...&q=<片段>` → `DirIndex` 先过滤后排序分页 → 图墙重绘 + 查看器序列同步。
+- 接口：`GET /api/dir` 的 `q` 参数（见 M1.1）；内容页内部 `commitSearch / scheduleSearch / clearSearchNow / resetSearch`。
+- 数据结构：`searchQuery: string`（内容页会话态，trim 后最多 100 字符，**不写入配置**）。
+- 算法与规则：过滤在 `DirIndex.get` 读缓存之后、排序切片之前完成，`total` 即过滤后条数，因此无限滚动、比例筛选、排序、目录监听刷新全部沿用原逻辑；输入框仅在 `currentPath !== ''` 时可用；搜索态 `listUpEntry()` 返回 `null`，不再插入“返回上级”，`displayTotal()` 相应减去该伪条目；切换目录（`target !== currentPath`）时 `resetSearch()` 清空输入与搜索词，同目录的排序 / 比例 / 搜索重取不清空；输入法组合期（`isComposing`）不触发过滤，`compositionend` 后补一次。
+- 错误与边界：搜索请求失败沿用 `openDir` 的底部提示，不清空已有图墙；`total === 0` 时显示居中空态，文本带当前搜索词；盘符列表禁用搜索框且不显示空态；清除搜索时若原查看器文件仍存在则保持当前项，不存在则由 `syncViewer` 回退首项。
+- 测试要点：`tests/dir-index.test.ts`（子串 / 大小写 / 空白词 / 过滤后分页 / 与 mtime 排序组合）；`tests/dir-api.test.ts`（`q` 参数与过滤后 `total`）。
+
 ---
 
 ### M2 大图查看 ✅
@@ -525,7 +552,7 @@ GET /api/drives
 
 #### M2.1 常驻查看器布局与详情浮窗 ✅
 
-- **验收**：打开含媒体的文件夹 → 右侧查看器**自动显示第一张**图片/视频，图墙与查看器并排且保留图墙滚动位置；打开“此电脑”或纯目录/空目录 → 右侧显示空态提示“没有可查看的图片或视频”，图墙正常可用；单击图块 → 查看器切到该项，图墙对应图块高亮；拖动分隔条两侧实时变化，比例钳制 20%–80%，松手 300 ms 内 `splitRatio` 落盘、重启保持，双击分隔条回 45%；查看器**没有顶部/底部文件名栏、也没有左右切换按钮**；详情为右下角半透明浮动面板（固定宽 300 px、高度随内容自适应；文件名、像素尺寸、文件大小、修改时间），默认显示；点关闭后右下角出现浮动“信息”按钮，点按钮或按 `I` 重新打开（`detailOpen` 落盘，重启保持）；不存在“关闭查看器 / Esc 收起查看器”的行为；查看器宽度过渡 160 ms。
+- **验收**：打开含媒体的文件夹 → 右侧查看器**自动显示第一张**图片/视频，图墙与查看器并排且保留图墙滚动位置；打开“此电脑”或纯目录/空目录 → 右侧显示空态提示“没有可查看的图片或视频”，图墙正常可用；单击图块 → 查看器切到该项，图墙对应图块高亮；拖动分隔条两侧实时变化，比例钳制 20%–80%，松手 300 ms 内 `splitRatio` 落盘、重启保持，双击分隔条回 45%；查看器**没有顶部/底部文件名栏、也没有左右切换按钮**；左上角文件名浮层**按宽度换行、完整显示不截断**；详情为右下角半透明浮动面板（固定宽 300 px、高度随内容自适应；文件名、像素尺寸、文件大小、修改时间），默认显示；**详情面板（含收起后的迷你信息卡）的展开状态在切换上一张/下一张、点击其它图块、切换文件夹时保持**，不会被重置；点关闭后右下角出现浮动“信息”按钮，点按钮或按 `I` 重新打开（`detailOpen` 落盘，重启保持）；不存在“关闭查看器 / Esc 收起查看器”的行为；查看器宽度过渡 160 ms。
 - **依赖**：M1.2
 
 详细设计：
@@ -533,7 +560,7 @@ GET /api/drives
 - 数据流：`openDir` 完成 → 由图墙条目过滤出 `mediaSeq`（image/video，顺序与图墙一致）→ 非空则 `Viewer.open(mediaSeq, 0, detailOpen)`，空则 `Viewer.showEmpty()` → 图墙始终挂载，不重新加载 → `Grid.setCurrent(0)`。点击媒体图块 → `Viewer.open(mediaSeq, seqIndex)`；查看器切换索引 → 回调 `Grid.setCurrent(index)`。
 - 接口：`Viewer.open(items, index, detailOpen)`、`showEmpty()`、`next()`、`prev()`、`toggleDetail()`、`setDetailOpen(open, notify)`、`getState()`；回调 `onIndexChange`、`onDetailChange`；分屏 `setSplitRatio(ratio)`、`getSplitRatio()`；纯函数 `clampSplitRatio(ratio, contentW)`（shared）。
 - 数据结构：`MediaItem {kind:'image'|'video'; path; name; size; mtimeMs; url}`；`ViewerState {index; scale; tx; ty; detailOpen; empty}`；`splitRatio`（§2.6）。
-- 算法与规则：布局——内容区横向恒为 `图墙 | 分隔条 6 px | 查看器`；`图墙宽 = contentW × splitRatio`，保证图墙 ≥ 240 px、查看器 ≥ 320 px，否则按最小宽度反推；分隔条常显、命中区 10 px、`cursor:col-resize`、`pointer capture`；拖动期间禁用宽度过渡，松手后 300 ms 防抖写 `splitRatio`；双击分隔条重置 0.45。查看器 DOM 只保留 stage + 浮动控件：不再有顶/底文件名栏与左右切换按钮（键盘 / 滚轮切换），详情关闭时右下角显示半透明“信息”按钮；详情面板固定 300 px 宽、贴右下角、高度随内容（超出视口时内部滚动）、半透明背景 + 背景模糊、`box-sizing:border-box`，关闭按钮在面板内。切换媒体循环（首↔尾）；图片尺寸取 `img.naturalWidth/Height`，视频取 `videoWidth/Height`（`loadedmetadata` 后）。`detailOpen`/`splitRatio` 变化写配置；切换目录时若全屏浮层打开，先关闭浮层并恢复壳页标题栏。
+- 算法与规则：布局——内容区横向恒为 `图墙 | 分隔条 6 px | 查看器`；`图墙宽 = contentW × splitRatio`，保证图墙 ≥ 240 px、查看器 ≥ 320 px，否则按最小宽度反推；分隔条常显、命中区 10 px、`cursor:col-resize`、`pointer capture`；拖动期间禁用宽度过渡，松手后 300 ms 防抖写 `splitRatio`；双击分隔条重置 0.45。查看器 DOM 只保留 stage + 浮动控件：不再有顶/底文件名栏与左右切换按钮（键盘 / 滚轮切换），详情关闭时右下角显示半透明“信息”按钮；详情面板固定 300 px 宽、贴右下角、高度随内容（超出视口时内部滚动）、半透明背景 + 背景模糊、`box-sizing:border-box`，关闭按钮在面板内。切换媒体循环（首↔尾）；图片尺寸取 `img.naturalWidth/Height`，视频取 `videoWidth/Height`（`loadedmetadata` 后）。`detailOpen`/`splitRatio` 变化写配置；切换目录时若全屏浮层打开，先关闭浮层并恢复壳页标题栏。**面板状态跨对象保持**：`Viewer.open()` 在实例已有媒体序列时沿用内部 `detailOpen`/`miniOpen`，只有空态后首次打开才采用传入的 `detailOpen`（此前把 `detailOpen` 误传进 mini 槽位，导致每次切图都重置为迷你卡）；左上角文件名浮层 `white-space:normal; word-break:break-all`（不加 `text-wrap:balance`），按容器宽度自然换行、首行填满后折行、不加省略号。
 - 错误与边界：媒体序列为空 → 空态，不渲染图片/视频；索引越界 → 钳制；内容区过窄（< 640 px）→ 按最小宽度钳制，比例不生效但不报错；自动选首项时图墙滚动位置保持不变；拖动分隔条不触发图墙滚动或选中；目录删除/权限变化只影响下一次打开。
 - 测试要点：`tests/media-seq.test.ts`（只含媒体、顺序一致、循环取模）；`tests/split.test.ts`（比例钳制、最小宽度反推、双击重置）。
 
@@ -766,3 +793,5 @@ GET /api/drives
 | 2026-11-07 | 图标按更新后的 `docs/fvlogo.png` 重制：新图只剩透明字标（1080 画布，字形 bbox 1067×816），合成 1024 母图时补回深色底（横向 `#1a1a1a→#000` 渐变）并按常规 20% 圆角（205 px）切角，字形取 86% 宽居中；ICO 七尺寸与安装包重出 | `build/icon.png`、`build/icon.ico`、`docs/spec.md` | ICO 读回 7 个尺寸（16…256）；`npm run build` 后 `dist/shell/assets/icon.ico` 39399 B；dev 运行 `WM_GETICON` 取到 16×16/32×32 新图标；打包 exe 与 setup 用 `ExtractAssociatedIcon` 提取为新图标；任务栏截图可见新图标 | 待定项 #1 图标资源，不涉及 Mx.y 集合与验收判据 |
 | 2026-11-07 | 图标改版：`docs/fvlogo.png` 更新为 1024×1024 透明底 FV 字形（bbox 4,125–1015,899），按用户要求**去掉深色底板与圆角遮罩**，母图原样写入 `build/icon.png` 并由其缩放出七尺寸 ICO；安装包重出 | `build/icon.png`、`build/icon.ico`、`docs/spec.md` | ICO 读回 7 个尺寸（16…256）；`npm run build` 后 `dist/shell/assets/icon.ico` 36064 B；dev 运行 `WM_GETICON` 取到 16×16/32×32 透明字形；打包 exe 与 setup 用 `ExtractAssociatedIcon` 提取为透明字形；任务栏截图可见 | 待定项 #1 图标资源，不涉及 Mx.y 集合与验收判据 |
 | 2026-11-07 | 批次 12 新增 M5.4 文件关联设置：壳页设置面板按图片/视频分组列出 18 个扩展，芯片显示登记状态与 `UserChoice` 归属，支持单扩展与分组全选/全不选，提供“系统默认应用”入口；开发模式只读 | `src/shared/associations.ts`、`src/main/associations.ts`、`src/main/index.ts`、`src/shared/api.ts`、`src/preload/shell.ts`、`src/shell/index.html`、`src/shell/index.ts`、`src/shell/style.css`、`tests/associations.test.ts`、`tests/shell-associations.test.ts` | `npx vitest run tests/associations.test.ts tests/shell-associations.test.ts` → `Test Files 2 passed (2) / Tests 16 passed (16)`；全量 `npm test` → `Test Files 33 passed (33) / Tests 291 passed (291)`；`npm run typecheck` → 无输出（2026-11-07）。dev E2E：面板 18 芯片、只读提示与汇总 `已登记 18 / 18 个类型 · 其中 9 个是系统默认`；打包版：`.jfif` 取消 → `reg query` 默认值 `(值未设置)`、`OpenWithProgids\FastViewer.Image` 移除，重新勾选 → 恢复 `FastViewer.Image` 且 `shell\open\command` 指向当前 exe；视频组全不选/全选生效；连续 5 次读取均 18/18；验证后注册表按备份还原 | M5.4 验收“分组列出 18 扩展 / 切换 .jfif 注册表生效 / 系统默认属他程序不写 UserChoice / 分组全选全不选 / 打开默认应用页 / 开发模式只读” |
+| 2026-12-19 | 批次 15 新增 M1.7 名称搜索：`/api/dir` 增加 `q`（小写化子串过滤，先过滤后排序分页，`total` 为过滤后条数）；内容页工具栏右侧搜索框（200 ms 防抖、Esc / 清除按钮退出、Ctrl+F 聚焦、输入法组合期不过滤），搜索态不渲染“返回上级”，切换目录 `resetSearch()`，无匹配显示居中空态；搜索词不写入配置 | `src/main/dir-index.ts`、`src/main/server.ts`、`src/web/index.html`、`src/web/app.ts`、`src/web/app.css`、`tests/dir-index.test.ts`、`tests/dir-api.test.ts` | `npx vitest run tests/dir-index.test.ts tests/dir-api.test.ts` → `Test Files 2 passed (2) / Tests 33 passed (33)`；全量 `npm test` → `Test Files 41 passed (41) / Tests 369 passed (369)`；`npm run typecheck` → 无输出；`npm run build` → 通过；安装 0.1.7 后 CDP E2E（docs 目录）：`logo` → 2 项命中（`fvlogo.png` / `logor.png`）且查看器切到首项、`zzzz` → 空态“没有名称包含「zzzz」的文件”、清空恢复 3 项且“返回上级”回来、Ctrl+F 聚焦搜索框、回“此电脑”后输入清空且禁用（2026-12-19） | M1.7 验收“输入片段后只保留命中项 / `ONE` 命中 `one.jpg` / 搜索态无返回上级 / 清空或 Esc 恢复 / 切目录自动清空 / 无匹配提示 / 此电脑禁用 / Ctrl+F 聚焦” |
+| 2026-12-21 | 新增内嵌作品附加信息展示：引入 media-meta submodule，`readVdlMeta` 改为调用 `readMetaFromRange` + `normalizeFields`，只按自描述字段表通用分组渲染；普通详情栏新增 `#detail-work`（图片/视频），全屏图片详情栏新增 `#fs-work`，位于 EXIF / 流信息之后 | `vendor/media-meta`、`src/web/vdl-meta.ts`、`src/web/detail-rows.ts`、`src/web/viewer.ts`、`src/web/fullscreen.ts`、`src/web/app.ts`、`src/web/index.html`、`src/web/app.css`、`tests/vdl-meta.test.ts`、`README.md` | `npm run typecheck` 通过；`npm test` → 384 passed（含 8 项 VDLM 测试）；`npm run build` 通过（app.js 173.2 KB） | 需求：采集端写入的通用字段表在 FastViewer 详情面板还原展示，不绑定采集端 schema；MP4/JPEG/PNG/WebP/AVIF 可读，音频/TS 暂不支持 |

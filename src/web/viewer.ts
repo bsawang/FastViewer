@@ -1,7 +1,8 @@
 import { ImageCache, LoadGeneration } from './image-cache'
 import { HttpRangeReader } from './file-reader'
-import { renderDetailRows } from './detail-rows'
+import { renderDetailGroups, renderDetailRows } from './detail-rows'
 import { extractExif, exifRows } from './exif'
+import { readVdlMeta, vdlGroups } from './vdl-meta'
 import { extensionLabel, formatBitrate, formatDuration, formatPixels } from './media-info'
 import { mapMediaError } from './media-error'
 import { wrapIndex, type MediaItem } from './media-seq'
@@ -25,6 +26,7 @@ interface ViewerElements {
   retry: HTMLButtonElement
   nextError: HTMLButtonElement
   detail: HTMLElement
+  detailMinimize: HTMLButtonElement
   detailClose: HTMLButtonElement
   detailName: HTMLElement
   detailFormat: HTMLElement
@@ -37,6 +39,7 @@ interface ViewerElements {
   detailBitrate: HTMLElement
   detailExif: HTMLElement
   detailStream: HTMLElement
+  detailWork: HTMLElement
   mini: HTMLElement
   miniBody: HTMLElement
   miniClose: HTMLButtonElement
@@ -50,6 +53,8 @@ interface ViewerElements {
   videoControls: HTMLElement
   videoCenter: HTMLButtonElement
   videoPlay: HTMLButtonElement
+  videoZoomFit: HTMLButtonElement
+  videoZoomActual: HTMLButtonElement
   videoTime: HTMLElement
   videoTrack: HTMLElement
   videoPlayed: HTMLElement
@@ -111,6 +116,9 @@ export class Viewer {
   private clickStart: { x: number; y: number; at: number } | null = null
   private clickTimer = 0
   private keepZoom: ZoomState | null = null
+  /** 图片/视频各自的缩放模式，切换媒体类型后再切回来仍沿用上次选择 */
+  private imageZoom: ZoomState = { scale: 1, tx: 0, ty: 0, mode: 'fit' }
+  private videoZoomMode: 'fit' | 'actual' = 'fit'
   private stallTimer = 0
   private loadingTimer = 0
   private imageRetryTimer = 0
@@ -126,8 +134,11 @@ export class Viewer {
     })
     this.el.zoomFitButton.addEventListener('click', () => this.zoomFit())
     this.el.zoomActualButton.addEventListener('click', () => this.zoomActual())
+    this.el.videoZoomFit.addEventListener('click', () => this.setVideoZoom('fit'))
+    this.el.videoZoomActual.addEventListener('click', () => this.setVideoZoom('actual'))
     this.el.retry.addEventListener('click', () => this.render())
     this.el.nextError.addEventListener('click', () => this.next())
+    this.el.detailMinimize.addEventListener('click', () => this.minimizeDetail())
     this.el.detailClose.addEventListener('click', () => this.setDetailOpen(false, true))
     this.el.image.draggable = false
     this.videoController = new VideoController(this.el.video, {
@@ -156,6 +167,10 @@ export class Viewer {
       this.showEmpty()
       return
     }
+    // 切换对象时沿用上一次的详情/迷你面板状态，首次打开才采用配置值。
+    const reopen = this.items.length > 0
+    const full = reopen ? this.detailOpen : detailOpen
+    const mini = reopen ? this.miniOpen : false
     this.items = items.slice()
     this.index = wrapIndex(index, this.items.length)
     this.el.root.hidden = false
@@ -163,7 +178,7 @@ export class Viewer {
     this.el.empty.hidden = true
     this.el.counter.hidden = false
     this.wheelNav.reset()
-    this.applyPanels(false, detailOpen, false)
+    this.applyPanels(full, mini, false)
     this.render()
     this.options.onIndexChange(this.items[this.index])
   }
@@ -289,6 +304,11 @@ export class Viewer {
     this.applyPanels(false, !this.miniOpen, true)
   }
 
+  private minimizeDetail(): void {
+    if (!this.isOpen()) return
+    this.applyPanels(false, true, true)
+  }
+
   private expandDetail(): void {
     if (!this.isOpen()) return
     this.applyPanels(true, false, false)
@@ -363,6 +383,22 @@ export class Viewer {
   zoomActual(): void {
     if (!this.imageActive || !this.imageReady || !this.isOpen()) return
     this.applyZoom(this.zoom.actual())
+  }
+
+  private setVideoZoom(mode: 'fit' | 'actual'): void {
+    this.videoZoomMode = mode
+    this.applyVideoZoom()
+  }
+
+  private applyVideoZoom(): void {
+    const video = this.el.video
+    // 元数据未就绪时先按自适应显示，等 loadedmetadata 后再切到原始像素尺寸
+    const actual = this.videoZoomMode === 'actual' && video.videoWidth > 0
+    video.classList.toggle('fv-viewer-media--actual', actual)
+    video.style.width = actual ? `${video.videoWidth}px` : ''
+    video.style.height = actual ? `${video.videoHeight}px` : ''
+    this.el.videoZoomFit.setAttribute('aria-pressed', String(this.videoZoomMode === 'fit'))
+    this.el.videoZoomActual.setAttribute('aria-pressed', String(this.videoZoomMode === 'actual'))
   }
 
   getState(): { index: number; detailOpen: boolean; total: number; scale: number; fit: boolean; mode: ZoomState['mode'] } {
@@ -535,6 +571,7 @@ export class Viewer {
   }
 
   private applyZoom(state: ZoomState): void {
+    this.imageZoom = state
     this.el.image.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`
     this.updateCounter()
     this.updateZoomUi(state)
@@ -569,13 +606,15 @@ export class Viewer {
     this.clickStart = null
     this.el.stage.classList.remove('fv-viewer-stage--grabbing')
     if (!keepTransform) this.el.image.style.transform = ''
-    this.zoom.fit()
+    // 恢复上次图片的缩放模式，保证图片↔视频切换后设置不丢
+    this.zoom.restore(this.imageZoom)
     this.updateZoomUi()
   }
 
   private revealImage(): void {
     this.imageReady = true
-    const keep = this.keepZoom
+    // 相邻切换用 keepZoom；跨越视频切换回来后用上次图片的缩放模式
+    const keep = this.keepZoom ?? this.imageZoom
     this.keepZoom = null
     if (keep?.mode === 'actual') this.applyZoom(this.zoom.actual())
     else if (keep?.mode === 'free') this.applyZoom(this.zoom.restore(keep))
@@ -612,6 +651,7 @@ export class Viewer {
     this.el.detailTime.textContent = new Date(item.mtimeMs).toLocaleString('zh-CN')
     renderDetailRows(this.el.detailExif, [])
     renderDetailRows(this.el.detailStream, [])
+    renderDetailRows(this.el.detailWork, [])
     const keepPrevious =
       item.kind === 'image' && this.imageActive && this.imageReady && !this.el.image.hidden
     if (!keepPrevious) this.miniData = {}
@@ -635,6 +675,7 @@ export class Viewer {
 
   private async loadMeta(item: MediaItem, token: number): Promise<void> {
     const reader = new HttpRangeReader(item.path, item.size)
+    void this.loadVdlMeta(reader, token)
     try {
       if (item.kind === 'image') {
         const exif = await extractExif(reader)
@@ -666,6 +707,16 @@ export class Viewer {
         this.miniData.audio = '—'
         this.refreshMini()
       }
+    }
+  }
+
+  private async loadVdlMeta(reader: HttpRangeReader, token: number): Promise<void> {
+    try {
+      const info = await readVdlMeta(reader)
+      if (!this.generation.isCurrent(token) || !info) return
+      renderDetailGroups(this.el.detailWork, vdlGroups(info), Number.POSITIVE_INFINITY)
+    } catch {
+      // 附加信息解析失败不影响预览
     }
   }
 
@@ -732,11 +783,13 @@ export class Viewer {
     this.el.error.hidden = true
     this.el.video.hidden = false
     this.videoController.mount(item)
+    this.applyVideoZoom()
     this.videoController.play()
     const video = this.el.video
     video.onloadedmetadata = () => {
       if (!this.generation.isCurrent(token)) return
       this.el.loading.hidden = true
+      this.applyVideoZoom()
       this.el.detailDim.textContent = `${video.videoWidth} × ${video.videoHeight}`
       this.el.detailDuration.textContent = formatDuration(video.duration)
       this.miniData.dim = `${video.videoWidth} × ${video.videoHeight}`

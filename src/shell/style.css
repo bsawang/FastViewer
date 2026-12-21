@@ -11,7 +11,7 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: transparent;
+  background: var(--fv-bg);
   color: var(--fv-text);
   font: var(--fs-13) / 1.4 var(--font-ui);
   user-select: none;
@@ -20,7 +20,6 @@ body {
 #bar {
   position: relative;
   z-index: 20;
-  border-radius: var(--r-window) var(--r-window) 0 0;
   display: flex;
   align-items: center;
   height: 46px;
@@ -237,7 +236,6 @@ body.maximized .ico-restore {
 
 #stage {
   height: calc(100vh - 46px);
-  border-radius: 0 0 var(--r-window) var(--r-window);
   overflow: hidden;
 }
 
@@ -571,12 +569,4 @@ body.is-immersive #bar {
 
 body.is-immersive #stage {
   height: 100vh;
-  border-radius: var(--r-window);
-}
-
-body.maximized #bar,
-body.maximized #stage,
-body.fullscreen #bar,
-body.fullscreen #stage {
-  border-radius: 0;
 }

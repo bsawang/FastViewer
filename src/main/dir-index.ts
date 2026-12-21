@@ -30,6 +30,8 @@ export interface DirQuery {
   order?: SortOrder
   offset?: number
   limit?: number
+  /** 名称片段过滤：子串匹配、忽略大小写，只匹配文件名本身。 */
+  q?: string
   /** 跳过缓存重新读取（目录内文件被覆盖时目录 mtime 不变，需要强制刷新）。 */
   fresh?: boolean
 }
@@ -117,7 +119,8 @@ function normalizeQuery(query: DirQuery): Required<DirQuery> {
       ? Math.floor(query.limit)
       : 500
   const limit = Math.min(1000, Math.max(1, rawLimit))
-  return { sort, order, offset, limit, fresh: query.fresh === true }
+  const q = typeof query.q === 'string' ? query.q.trim().slice(0, 100).toLowerCase() : ''
+  return { sort, order, offset, limit, q, fresh: query.fresh === true }
 }
 
 async function mapLimit<T>(
@@ -167,7 +170,7 @@ export class DirIndex {
       throw new DirError('BAD_PATH', 400, '路径不是目录')
     }
 
-    const { sort, order, offset, limit, fresh } = normalizeQuery(query)
+    const { sort, order, offset, limit, q, fresh } = normalizeQuery(query)
     let cached = fresh ? null : this.lookup(dirPath, dirStat.mtimeMs)
     if (!cached) {
       cached = await this.load(dirPath, dirStat.mtimeMs)
@@ -176,6 +179,11 @@ export class DirIndex {
 
     let records = cached.records
     let stats = cached.stats
+
+    // 名称过滤在排序前完成，total 即过滤后的真实条数，分页与排序语义保持不变。
+    if (q !== '') {
+      records = records.filter((record) => record.name.toLowerCase().includes(q))
+    }
 
     if (sort === 'name') {
       records = [...records].sort((a, b) => this.compareName(a, b, order))

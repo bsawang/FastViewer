@@ -54,8 +54,9 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
     minWidth: 720,
     minHeight: 480,
     show: false,
-    transparent: true,
-    backgroundColor: '#00000000',
+    // 不透明窗口：透明窗口在 Windows 上是分层窗口，拖拽停靠与标题栏双击最大化都会失效。
+    // 圆角交给系统（Windows 11 对无边框窗口自动圆角），不再靠 CSS 自绘。
+    backgroundColor: '#0b0b0f',
     title: 'FastViewer',
     titleBarStyle: 'hidden',
     autoHideMenuBar: true,

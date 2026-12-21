@@ -34,6 +34,7 @@ export interface AppConfig {
   thumbFit: ThumbFit
   closeAction: CloseAction
   theme: ThemeName
+  favorites: string[]
   viewerInput: InputBindings
   fullscreenInput: InputBindings
   window: WindowPlacement | null
@@ -48,6 +49,7 @@ export interface ConfigPatch {
   thumbFit?: ThumbFit
   closeAction?: CloseAction
   theme?: ThemeName
+  favorites?: string[]
   viewerInput?: Partial<InputBindings>
   fullscreenInput?: Partial<InputBindings>
   window?: WindowPlacement | null
@@ -55,6 +57,8 @@ export interface ConfigPatch {
 
 export const GRID_COLUMNS_MIN = 2
 export const GRID_COLUMNS_MAX = 10
+/** 收藏文件夹数量上限，超出后丢弃最早的记录。 */
+export const FAVORITES_MAX = 50
 
 export const INPUT_DEFAULTS: InputBindings = { zoom: 'ctrl-wheel', switch: 'wheel' }
 
@@ -68,6 +72,7 @@ export const CONFIG_DEFAULTS: AppConfig = {
   thumbFit: 'cover',
   closeAction: 'quit',
   theme: DEFAULT_THEME,
+  favorites: [],
   viewerInput: { ...INPUT_DEFAULTS },
   fullscreenInput: { ...INPUT_DEFAULTS },
   window: null,

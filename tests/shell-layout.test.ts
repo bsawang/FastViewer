@@ -12,7 +12,20 @@ const shellPreload = read('src/preload/shell.ts')
 const guestPreload = read('src/preload/guest.ts')
 const api = read('src/shared/api.ts')
 const main = read('src/main/index.ts')
+const windowTs = read('src/main/window.ts')
 const css = read('src/shell/style.css')
+
+describe('窗口停靠与双击最大化', () => {
+  it('窗口不透明，系统才能处理拖拽停靠与标题栏双击', () => {
+    expect(windowTs).not.toContain('transparent: true')
+    expect(css).not.toContain('--r-window')
+  })
+
+  it('标题栏空白区双击切换最大化', () => {
+    expect(shellTs).toContain("querySelector('#bar')")
+    expect(shellTs).toContain("api.window('toggle-maximize')")
+  })
+})
 
 describe('标题栏与沉浸态', () => {
   it('标题栏只显示应用名，不含路径/文件夹名占位', () => {

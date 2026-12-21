@@ -151,6 +151,44 @@ describe('DirIndex 列表与分类', () => {
   })
 })
 
+describe('DirIndex 名称过滤（q）', () => {
+  it('子串匹配且忽略大小写，total 为过滤后条数', async () => {
+    const page = await index.get(root, { q: 'A' })
+
+    expect(names(page.entries)).toEqual(['Alpha', 'beta', 'a2.jpg', 'a10.jpg'])
+    expect(page.total).toBe(4)
+  })
+
+  it('无匹配返回空列表', async () => {
+    const page = await index.get(root, { q: 'zzz' })
+
+    expect(page).toMatchObject({ total: 0, entries: [] })
+  })
+
+  it('过滤后仍按排序输出并支持分页', async () => {
+    const first = await index.get(root, { q: 'a', limit: 2, offset: 0 })
+    const second = await index.get(root, { q: 'a', limit: 2, offset: 2 })
+
+    expect(names(first.entries)).toEqual(['Alpha', 'beta'])
+    expect(names(second.entries)).toEqual(['a2.jpg', 'a10.jpg'])
+    expect([first.total, second.total]).toEqual([4, 4])
+  })
+
+  it('过滤词去除首尾空白，空串等同于不过滤', async () => {
+    const matched = await index.get(root, { q: '  MP4  ' })
+    const blank = await index.get(root, { q: '   ' })
+
+    expect(names(matched.entries)).toEqual(['clip.mp4'])
+    expect(blank.total).toBe(7)
+  })
+
+  it('与修改时间排序组合时分页结果同样只含匹配项', async () => {
+    const page = await index.get(root, { q: 'a', sort: 'mtime', order: 'asc' })
+
+    expect(names(page.entries)).toEqual(['Alpha', 'beta', 'a10.jpg', 'a2.jpg'])
+  })
+})
+
 describe('盘符根目录的父级', () => {
   it('盘符根目录的父级为空串（此电脑）', () => {
     expect(parentOfPath('C:\\')).toBe('')

@@ -21,6 +21,7 @@ describe('reset patches', () => {
       thumbFit: 'cover',
       closeAction: 'quit',
       theme: 'midnight',
+      favorites: [],
       viewerInput: { zoom: 'ctrl-wheel', switch: 'wheel' },
       fullscreenInput: { zoom: 'ctrl-wheel', switch: 'wheel' },
       window: null,

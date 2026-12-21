@@ -14,6 +14,7 @@ import { Viewer } from './viewer'
 import { SPLIT_DEFAULT, clampSplitRatio, splitWidths } from '../shared/split'
 import { folderTitle } from '../shared/path-title'
 import {
+  FAVORITES_MAX,
   GRID_COLUMNS_MAX,
   GRID_COLUMNS_MIN,
   INPUT_DEFAULTS,
@@ -37,6 +38,8 @@ const splitHandle = document.getElementById('split') as HTMLElement
 const footer = document.getElementById('footer') as HTMLElement
 const crumbBar = document.getElementById('crumbs') as HTMLElement
 const crumbList = document.getElementById('crumb-list') as HTMLElement
+const favButton = document.getElementById('fav-button') as HTMLButtonElement
+const favMenu = document.getElementById('fav-menu') as HTMLElement
 const toolbar = document.getElementById('toolbar') as HTMLElement
 const columnsSlider = document.getElementById('grid-columns') as HTMLInputElement
 const columnsSmaller = document.getElementById('columns-smaller') as HTMLButtonElement
@@ -53,6 +56,9 @@ const ratioClear = document.getElementById('ratio-clear') as HTMLButtonElement
 const ratioChecks = Array.from(
   ratioMenu.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
 )
+const searchInput = document.getElementById('search-input') as HTMLInputElement
+const searchClear = document.getElementById('search-clear') as HTMLButtonElement
+const wallEmpty = document.getElementById('wall-empty') as HTMLElement
 
 const grid = new Grid()
 const thumbnails = new ThumbnailService()
@@ -84,6 +90,10 @@ let sort: { key: SortKey; order: SortOrder } = { key: 'name', order: 'asc' }
 let viewerInput: InputBindings = { ...INPUT_DEFAULTS }
 let fullscreenInput: InputBindings = { ...INPUT_DEFAULTS }
 let thumbFit: ThumbFit = 'cover'
+let favorites: string[] = []
+/** 当前文件夹内的名称过滤词（仅会话态，不写入配置）。 */
+let searchQuery = ''
+let searchTimer = 0
 const ratioFilter = new Set<string>()
 /** 按 path + 修改时间缓存尺寸，null 表示读取失败（保留该项，避免误藏）。 */
 const dimsCache = new Map<string, { width: number; height: number } | null>()
@@ -103,6 +113,7 @@ const viewer = new Viewer(
     retry: document.getElementById('viewer-retry') as HTMLButtonElement,
     nextError: document.getElementById('viewer-next-error') as HTMLButtonElement,
     detail: document.getElementById('viewer-detail') as HTMLElement,
+    detailMinimize: document.getElementById('detail-minimize') as HTMLButtonElement,
     detailClose: document.getElementById('detail-close') as HTMLButtonElement,
     detailName: document.getElementById('detail-name') as HTMLElement,
     detailFormat: document.getElementById('detail-format') as HTMLElement,
@@ -115,6 +126,7 @@ const viewer = new Viewer(
     detailBitrate: document.getElementById('detail-bitrate') as HTMLElement,
     detailExif: document.getElementById('detail-exif') as HTMLElement,
     detailStream: document.getElementById('detail-stream') as HTMLElement,
+    detailWork: document.getElementById('detail-work') as HTMLElement,
     mini: document.getElementById('viewer-mini') as HTMLElement,
     miniBody: document.getElementById('viewer-mini-body') as HTMLElement,
     miniClose: document.getElementById('viewer-mini-close') as HTMLButtonElement,
@@ -128,6 +140,8 @@ const viewer = new Viewer(
     videoControls: document.getElementById('video-controls') as HTMLElement,
     videoCenter: document.getElementById('video-center') as HTMLButtonElement,
     videoPlay: document.getElementById('video-play') as HTMLButtonElement,
+    videoZoomFit: document.getElementById('video-zoom-fit') as HTMLButtonElement,
+    videoZoomActual: document.getElementById('video-zoom-actual') as HTMLButtonElement,
     videoTime: document.getElementById('video-time') as HTMLElement,
     videoTrack: document.getElementById('video-track') as HTMLElement,
     videoPlayed: document.getElementById('video-played') as HTMLElement,
@@ -164,12 +178,14 @@ const fullscreen = new FullscreenLayer(
     zoomFit: document.getElementById('fs-zoom-fit') as HTMLButtonElement,
     zoomActual: document.getElementById('fs-zoom-actual') as HTMLButtonElement,
     detail: document.getElementById('fs-detail') as HTMLElement,
+    detailMinimize: document.getElementById('fs-detail-minimize') as HTMLButtonElement,
     detailClose: document.getElementById('fs-detail-close') as HTMLButtonElement,
     detailName: document.getElementById('fs-name') as HTMLElement,
     detailFormat: document.getElementById('fs-format') as HTMLElement,
     detailDim: document.getElementById('fs-dim') as HTMLElement,
     detailPixels: document.getElementById('fs-pixels') as HTMLElement,
     detailExif: document.getElementById('fs-exif') as HTMLElement,
+    detailWork: document.getElementById('fs-work') as HTMLElement,
     mini: document.getElementById('fs-mini') as HTMLElement,
     miniBody: document.getElementById('fs-mini-body') as HTMLElement,
     miniClose: document.getElementById('fs-mini-close') as HTMLButtonElement,
@@ -241,8 +257,13 @@ function upEntry(): GridItem | null {
   return { name: '返回上级', path: parentPath, kind: 'dir', size: 0, mtimeMs: 0 }
 }
 
+/** 搜索态只呈现匹配结果，不插入“返回上级”。 */
+function listUpEntry(): GridItem | null {
+  return searchQuery === '' ? upEntry() : null
+}
+
 function displayTotal(): number {
-  return totalReal + (parentPath === null ? 0 : 1)
+  return totalReal + (listUpEntry() === null ? 0 : 1)
 }
 
 function showFooter(message: string, retry?: () => void): void {
@@ -276,6 +297,12 @@ function flashFooter(message: string): void {
 
 function leafName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
+}
+
+/** 盘符根目录（如 E:\）取不到末级名，退回完整路径做标签。 */
+function folderLabel(path: string): string {
+  const name = leafName(path)
+  return name.length > 0 ? name : path
 }
 
 function publishState(): void {
@@ -368,6 +395,14 @@ function bindSplit(): void {
     if (event.key === 'F5') {
       event.preventDefault()
       void refreshDir()
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault()
+      if (!searchInput.disabled) {
+        searchInput.focus()
+        searchInput.select()
+      }
       return
     }
     const editing =
@@ -499,6 +534,85 @@ async function applyRatioFilter(): Promise<void> {
   await openDir(currentPath, true)
 }
 
+/** 输入框可用性与清除按钮：盘符列表（此电脑）不支持按名称搜索。 */
+function applySearchControls(): void {
+  searchInput.disabled = currentPath === ''
+  searchClear.hidden = searchInput.value === ''
+}
+
+function updateWallEmpty(): void {
+  const empty = searchQuery !== '' && totalReal === 0
+  wallEmpty.hidden = !empty
+  wallEmpty.textContent = empty ? `没有名称包含「${searchQuery}」的文件` : ''
+}
+
+/** 切换文件夹时丢弃搜索词，搜索只在当前目录内生效。 */
+function resetSearch(): void {
+  window.clearTimeout(searchTimer)
+  searchTimer = 0
+  searchQuery = ''
+  searchInput.value = ''
+  searchClear.hidden = true
+  wallEmpty.hidden = true
+}
+
+async function commitSearch(): Promise<void> {
+  const next = searchInput.value.trim()
+  if (next === searchQuery) return
+  searchQuery = next
+  searchClear.hidden = next === ''
+  updateWallEmpty()
+  if (currentPath === '') return
+  await openDir(currentPath, true)
+}
+
+function scheduleSearch(): void {
+  window.clearTimeout(searchTimer)
+  searchTimer = window.setTimeout(() => {
+    searchTimer = 0
+    void commitSearch()
+  }, 200)
+}
+
+function clearSearchNow(): void {
+  window.clearTimeout(searchTimer)
+  searchTimer = 0
+  const had = searchQuery !== ''
+  searchQuery = ''
+  searchInput.value = ''
+  searchClear.hidden = true
+  updateWallEmpty()
+  if (had && currentPath !== '') void openDir(currentPath, true)
+}
+
+function bindSearch(): void {
+  applySearchControls()
+  searchInput.addEventListener('input', (event) => {
+    searchClear.hidden = searchInput.value === ''
+    if ((event as InputEvent).isComposing) return
+    scheduleSearch()
+  })
+  searchInput.addEventListener('compositionend', () => scheduleSearch())
+  searchInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      window.clearTimeout(searchTimer)
+      searchTimer = 0
+      void commitSearch()
+      return
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      clearSearchNow()
+      searchInput.blur()
+    }
+  })
+  searchClear.addEventListener('click', () => {
+    clearSearchNow()
+    searchInput.focus()
+  })
+}
+
 function bindToolbar(): void {
   updateToolbar(grid.getColumns())
   updateSortUi()
@@ -582,6 +696,7 @@ async function fetchPage(
     offset: String(offset),
     limit: String(limit),
   })
+  if (searchQuery !== '') params.set('q', searchQuery)
   if (fresh) params.set('fresh', '1')
   const response = await fetch(`/api/dir?${params.toString()}`)
   const body = (await response.json().catch(() => null)) as
@@ -718,6 +833,7 @@ function sortDrives(entries: GridItem[]): GridItem[] {
 
 async function openDir(target: string, keepViewer = false): Promise<boolean> {
   closeFullscreen()
+  if (target !== currentPath) resetSearch()
   const preferred = keepViewer ? currentViewerPath() : null
   const requestId = ++generation
   showFooter(target === '' ? '正在读取磁盘…' : '正在读取文件夹…')
@@ -737,6 +853,8 @@ async function openDir(target: string, keepViewer = false): Promise<boolean> {
       wall.hidden = false
       grid.setEntries(items, displayTotal(), true)
       renderCrumbs('')
+      applySearchControls()
+      updateWallEmpty()
       syncViewer(preferred)
       publishState()
       window.fvHost?.setFolderTitle('此电脑')
@@ -754,7 +872,7 @@ async function openDir(target: string, keepViewer = false): Promise<boolean> {
     parentPath = page.parent
     totalReal = page.total
     realLoaded = page.entries.length
-    const up = upEntry()
+    const up = listUpEntry()
     items = up ? [up, ...visible] : visible
 
     hideFooter()
@@ -763,6 +881,8 @@ async function openDir(target: string, keepViewer = false): Promise<boolean> {
     wall.hidden = false
     grid.setEntries(items, displayTotal(), true)
     renderCrumbs(page.path)
+    applySearchControls()
+    updateWallEmpty()
     syncViewer(preferred)
     publishState()
     window.fvHost?.setFolderTitle(folderTitle(page.path))
@@ -795,9 +915,10 @@ async function refreshDir(): Promise<void> {
     parentPath = page.parent
     totalReal = page.total
     realLoaded = page.entries.length
-    const up = upEntry()
+    const up = listUpEntry()
     items = up ? [up, ...visible] : visible
     grid.refreshEntries(items, displayTotal())
+    updateWallEmpty()
     viewer.syncItems(buildMediaSeq(items))
     publishState()
   } catch {
@@ -904,6 +1025,90 @@ function renderCrumbs(path: string): void {
     const isLast = index === visible.length - 1
     crumbList.append(crumbButton(segment, isLast))
   })
+}
+
+function updateFavoritesUi(): void {
+  favButton.textContent = favorites.length > 0 ? `收藏 ${favorites.length} ▾` : '收藏 ▾'
+  favButton.setAttribute('aria-expanded', String(!favMenu.hidden))
+}
+
+function applyFavorites(next: string[]): void {
+  favorites = Array.isArray(next) ? next.slice() : []
+  updateFavoritesUi()
+  if (!favMenu.hidden) renderFavorites()
+}
+
+function closeFavorites(): void {
+  if (favMenu.hidden) return
+  favMenu.hidden = true
+  updateFavoritesUi()
+}
+
+function renderFavorites(): void {
+  favMenu.replaceChildren()
+  if (favorites.length === 0) {
+    const empty = document.createElement('div')
+    empty.className = 'fv-fav-empty'
+    empty.textContent = '暂无收藏，右键文件夹可添加'
+    favMenu.append(empty)
+    return
+  }
+  for (const path of favorites) {
+    const row = document.createElement('div')
+    row.className = 'fv-fav-row'
+    const jump = document.createElement('button')
+    jump.type = 'button'
+    jump.className = path === currentPath ? 'fv-fav-jump is-current' : 'fv-fav-jump'
+    jump.textContent = folderLabel(path)
+    jump.title = path
+    jump.addEventListener('click', () => {
+      closeFavorites()
+      void openDir(path)
+    })
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    remove.className = 'fv-fav-remove'
+    remove.title = '从收藏移除'
+    remove.setAttribute('aria-label', '从收藏移除')
+    remove.textContent = '×'
+    remove.addEventListener('click', () => void toggleFavorites([path], true))
+    row.append(jump, remove)
+    favMenu.append(row)
+  }
+}
+
+async function toggleFavorites(paths: string[], remove: boolean): Promise<void> {
+  const next = new Set(favorites)
+  for (const path of paths) {
+    if (remove) next.delete(path)
+    else next.add(path)
+  }
+  favorites = Array.from(next).slice(-FAVORITES_MAX)
+  updateFavoritesUi()
+  if (!favMenu.hidden) renderFavorites()
+  const saved = await window.fvHost?.patchConfig({ favorites }).catch(() => null)
+  if (saved) applyFavorites(saved.favorites)
+  if (paths.length > 1) {
+    flashFooter(`${remove ? '已移除' : '已添加'} ${paths.length} 个文件夹收藏`)
+    return
+  }
+  const name = folderLabel(paths[0] ?? '')
+  flashFooter(remove ? `已取消收藏「${name}」` : `已收藏「${name}」`)
+}
+
+function bindFavorites(): void {
+  updateFavoritesUi()
+  favButton.addEventListener('click', (event) => {
+    event.stopPropagation()
+    if (favMenu.hidden) {
+      renderFavorites()
+      favMenu.hidden = false
+    } else {
+      favMenu.hidden = true
+    }
+    updateFavoritesUi()
+  })
+  favMenu.addEventListener('click', (event) => event.stopPropagation())
 }
 
 async function openRequest(path: string): Promise<boolean> {
@@ -1052,6 +1257,19 @@ function showItemMenu(index: number, x: number, y: number): void {
     entries.push({ label: '在文件浏览器中打开', action: () => void revealItem(item) })
     entries.push({ label: '重命名', action: () => void renameItem(item) })
   }
+  if (targets.every((entry) => entry.kind === 'dir')) {
+    const favorited = targets.every((entry) => favorites.includes(entry.path))
+    entries.push({
+      label: favorited
+        ? multiple
+          ? `移除 ${targets.length} 项收藏`
+          : '从收藏移除'
+        : multiple
+          ? `添加 ${targets.length} 项收藏`
+          : '添加到收藏',
+      action: () => void toggleFavorites(targets.map((entry) => entry.path), favorited),
+    })
+  }
   entries.push({
     label: multiple ? `删除 ${targets.length} 项` : '删除',
     danger: true,
@@ -1062,9 +1280,14 @@ function showItemMenu(index: number, x: number, y: number): void {
 
 function showBlankMenu(x: number, y: number): void {
   if (currentPath === '') return
+  const favorited = favorites.includes(currentPath)
   contextMenu.show(x, y, [
     { label: '新建文件夹', action: () => void createNewFolder() },
     { label: '粘贴', disabled: !hasClipboard, action: () => void pasteEntry() },
+    {
+      label: favorited ? '取消收藏当前文件夹' : '收藏当前文件夹',
+      action: () => void toggleFavorites([currentPath], favorited),
+    },
   ])
 }
 
@@ -1115,6 +1338,7 @@ async function applyReset(kind: 'layout' | 'prefs'): Promise<void> {
     layoutSplit()
     sort = { ...next.sort }
     updateSortUi()
+    applyFavorites(next.favorites)
   }
   if (kind === 'prefs') await openDir('')
 }
@@ -1149,8 +1373,11 @@ async function boot(): Promise<void> {
     hideMenu()
     closeRatioMenu()
     closeSortMenu()
+    closeFavorites()
   })
   bindToolbar()
+  bindSearch()
+  bindFavorites()
   bindBackTop()
   bindSplit()
   bindDrop()
@@ -1167,6 +1394,7 @@ async function boot(): Promise<void> {
   window.fvHost?.onConfig((config) => {
     applyInputs(config)
     applyThumbFit(config.thumbFit)
+    applyFavorites(config.favorites)
   })
 
   const config = await window.fvHost?.getConfig().catch(() => null)
@@ -1179,6 +1407,7 @@ async function boot(): Promise<void> {
     detailOpen = config.detailOpen
     sort = { ...config.sort }
     updateSortUi()
+    applyFavorites(config.favorites)
   }
 
   const initial = new URLSearchParams(location.search).get('dir')

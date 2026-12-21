@@ -62,6 +62,7 @@ $data.SetData('Preferred DropEffect', $stream)
   async read() {
     try {
       const output = await powershell(`
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms
 $result = @{ paths = @(); mode = 'copy' }
 $data = [System.Windows.Forms.Clipboard]::GetDataObject()

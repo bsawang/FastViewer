@@ -10,6 +10,7 @@ import {
   visibleRange,
   type GridMetrics,
 } from './grid-math'
+import { tileDisplayName } from './tile-name'
 
 export interface GridItem {
   name: string
@@ -381,7 +382,7 @@ export class Grid {
     const img = node.querySelector<HTMLImageElement>('.fv-thumb')
     const name = node.querySelector<HTMLElement>('.fv-name')
     if (name) {
-      name.textContent = item.name
+      name.textContent = tileDisplayName(item.name)
       name.title = item.name
     }
     if (!img) return
